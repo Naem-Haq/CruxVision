@@ -75,10 +75,16 @@ body{{background:#12191e;color:white;font:18px system-ui;text-align:center}}
 select{{font:inherit;padding:.35em}}svg{{display:block;width:100%;height:84vh;margin-top:1em}}
 polygon{{stroke:#aaff45;stroke-width:2;vector-effect:non-scaling-stroke;fill:#afff4533}}
 polygon{{cursor:pointer}}polygon.off{{stroke:transparent;fill:transparent}}
-polygon:hover{{stroke:white;fill:#ffffff55}}button{{font:inherit;padding:.35em}}polygon.start{{stroke:cyan;fill:#00ffff55;stroke-width:4}}polygon.finish{{stroke:#ff65cf;fill:#ff65cf55;stroke-width:4}}</style><body data-wall="{wall_id}">
+polygon:hover{{stroke:white;fill:#ffffff55}}button{{font:inherit;padding:.35em}}polygon.start{{stroke:cyan;fill:#00ffff55;stroke-width:4}}polygon.finish{{stroke:#ff65cf;fill:#ff65cf55;stroke-width:4}}body{{margin:0;padding:16px;background:#101920;font:16px system-ui;color:#eef6fa}}
+strong{{color:#b4fa73;margin-right:1em;font-size:21px}}
+button,select,.load{{display:inline-block;background:#22313e;color:white;border:1px solid #546674;border-radius:7px;padding:8px;margin:3px;cursor:pointer}}
+#save{{background:#b4fa73;color:#13210a}}button:disabled{{opacity:.45}}
+.load input{{position:absolute;width:1px;height:1px;opacity:0}}.load:focus-within{{outline:2px solid cyan}}
+p{{margin:8px}}#hint{{color:#b8cad5}}svg{{height:72vh;margin:0}}
+</style><body data-wall="{wall_id}">
 <strong>CruxVision</strong> &nbsp; <label>Route colour <select id="route"><option value="">All ({len(holds)})</option>{options}</select></label>
-<label>Edit <select id="mode"><option value="route">Route</option><option value="start">Start (cyan)</option><option value="finish">Finish (pink)</option></select></label> <button id="save">Save route</button>
-<p>Choose an edit mode and tap holds to toggle them. Multiple starts and finishes are allowed. Changing colour resets the selection. <output></output></p>
+<label>Edit <select id="mode"><option value="route">Route</option><option value="start">Start (cyan)</option><option value="finish">Finish (pink)</option><option value="add">Add missed hold</option></select></label> <button id="undo">Undo</button> <label class="load">Open route<input id="load" type="file" accept=".json"></label> <button id="save">Save route</button>
+<p><output></output></p><p id="hint" role="status"></p>
 <svg viewBox="0 0 {w} {h}"><image width="{w}" height="{h}" href="data:image/jpeg;base64,{photo}"/>{"".join(shapes)}</svg>
 <script>{script}</script>"""
     (output / "wall.html").write_text(page, encoding="utf8")
@@ -124,7 +130,14 @@ def main():
     p.add_argument("--conf", type=float, default=0.3)
     p.add_argument("--device", default=None)
     p.add_argument("--size", type=int, default=800)
+    p.add_argument("--overwrite", action="store_true")
     args = p.parse_args()
+    if not args.overwrite and any(
+        (args.output / name).exists() for name in ("wall.json", "wall.html")
+    ):
+        p.error(
+            "A wall map already exists. Choose another --output or use --overwrite."
+        )
     image = cv2.imread(args.image)
     if image is None:
         p.error("Cannot read wall photo")
