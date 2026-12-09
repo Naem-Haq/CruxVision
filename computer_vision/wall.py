@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 from pathlib import Path
 
@@ -49,8 +50,18 @@ def export(image, holds, output):
         shapes.append(
             f'<polygon data-id="{hold["id"]}" data-c="{colour}" points="{points}"><title>#{hold["id"]} {colour} {hold["confidence"]:.0%}</title></polygon>'
         )
+    wall_id = hashlib.sha256(image.tobytes() + json.dumps(holds).encode()).hexdigest()
+    script = Path(__file__).with_name("route.js").read_text(encoding="utf8")
     (output / "wall.json").write_text(
-        json.dumps({"width": w, "height": h, "holds": holds, "routes": groups}),
+        json.dumps(
+            {
+                "wall_id": wall_id,
+                "width": w,
+                "height": h,
+                "holds": holds,
+                "routes": groups,
+            }
+        ),
         encoding="utf8",
     )
     photo = base64.b64encode(cv2.imencode(".jpg", image)[1]).decode()
@@ -64,47 +75,23 @@ body{{background:#12191e;color:white;font:18px system-ui;text-align:center}}
 select{{font:inherit;padding:.35em}}svg{{display:block;width:100%;height:84vh;margin-top:1em}}
 polygon{{stroke:#aaff45;stroke-width:2;vector-effect:non-scaling-stroke;fill:#afff4533}}
 polygon{{cursor:pointer}}polygon.off{{stroke:transparent;fill:transparent}}
-polygon:hover{{stroke:white;fill:#ffffff55}}button{{font:inherit;padding:.35em}}</style>
+polygon:hover{{stroke:white;fill:#ffffff55}}button{{font:inherit;padding:.35em}}polygon.start{{stroke:cyan;fill:#00ffff55;stroke-width:4}}polygon.finish{{stroke:#ff65cf;fill:#ff65cf55;stroke-width:4}}</style><body data-wall="{wall_id}">
 <strong>CruxVision</strong> &nbsp; <label>Route colour <select id="route"><option value="">All ({len(holds)})</option>{options}</select></label>
-<button id="save">Save route</button>
-<p>Tap detected holds to add or remove them. Changing colour resets the selection. <output></output></p>
+<label>Edit <select id="mode"><option value="route">Route</option><option value="start">Start (cyan)</option><option value="finish">Finish (pink)</option></select></label> <button id="save">Save route</button>
+<p>Choose an edit mode and tap holds to toggle them. Multiple starts and finishes are allowed. Changing colour resets the selection. <output></output></p>
 <svg viewBox="0 0 {w} {h}"><image width="{w}" height="{h}" href="data:image/jpeg;base64,{photo}"/>{"".join(shapes)}</svg>
-<script>
-const menu=document.querySelector('select'), holds=[...document.querySelectorAll('polygon')];
-const selected=()=>holds.filter(p=>!p.classList.contains('off')).map(p=>Number(p.dataset.id));
-function count(){{document.querySelector('output').textContent=selected().length+' selected';}}
-menu.onchange=()=>{{
-  for(const p of holds)p.classList.toggle('off',!!menu.value && p.dataset.c!==menu.value);
-  count();
-}};
-for(const p of holds)p.onclick=()=>{{p.classList.toggle('off');count();}};
-document.querySelector('#save').onclick=()=>{{
-  const a=document.createElement('a');
-  a.download='route.json';
-  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({{hold_ids:selected()}}));
-  a.click();
-}};
-menu.onchange();
-</script>"""
+<script>{script}</script>"""
     (output / "wall.html").write_text(page, encoding="utf8")
     print(output / "wall.html", {c: len(ids) for c, ids in groups.items()})
 
 
-def main():
+def detect(
+    image, weights="runs/holds/weights/best.pt", conf=0.3, device=None, size=800
+):
     from ultralytics import YOLO
 
-    p = argparse.ArgumentParser()
-    p.add_argument("image")
-    p.add_argument("--weights", default="runs/holds/weights/best.pt")
-    p.add_argument("--output", type=Path, default=Path("runs/wall"))
-    p.add_argument("--conf", type=float, default=0.3)
-    p.add_argument("--device", default=None)
-    args = p.parse_args()
-    image = cv2.imread(args.image)
-    if image is None:
-        p.error("Cannot read wall photo")
-    result = YOLO(args.weights).predict(
-        image, imgsz=800, conf=args.conf, device=args.device, max_det=500
+    result = YOLO(weights).predict(
+        image, imgsz=size, conf=conf, device=device, max_det=500
     )[0]
     holds = []
     if result.masks is not None:
@@ -125,6 +112,23 @@ def main():
                     "polygon": poly.tolist(),
                 }
             )
+    return holds
+
+
+def main():
+
+    p = argparse.ArgumentParser()
+    p.add_argument("image")
+    p.add_argument("--weights", default="runs/holds/weights/best.pt")
+    p.add_argument("--output", type=Path, default=Path("runs/wall"))
+    p.add_argument("--conf", type=float, default=0.3)
+    p.add_argument("--device", default=None)
+    p.add_argument("--size", type=int, default=800)
+    args = p.parse_args()
+    image = cv2.imread(args.image)
+    if image is None:
+        p.error("Cannot read wall photo")
+    holds = detect(image, args.weights, args.conf, args.device, args.size)
     export(image, holds, args.output)
 
 
