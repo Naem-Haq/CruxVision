@@ -1,0 +1,518 @@
+{
+  "totals": {
+    "before": {
+      "frames": 6225,
+      "frames_with_pose": 6010,
+      "overall": {
+        "correct": 4096,
+        "predicted": 16044,
+        "annotated": 19586,
+        "precision": 0.25529793069060086,
+        "recall": 0.20912896967221484,
+        "f1": 0.22991860791467864
+      },
+      "limbs": {
+        "left_hand": {
+          "correct": 1743,
+          "predicted": 4042,
+          "annotated": 5264,
+          "precision": 0.43122216724393864,
+          "recall": 0.33111702127659576,
+          "f1": 0.37459703417150225
+        },
+        "right_hand": {
+          "correct": 1483,
+          "predicted": 3995,
+          "annotated": 5512,
+          "precision": 0.37121401752190236,
+          "recall": 0.2690493468795356,
+          "f1": 0.3119806458399074
+        },
+        "left_foot": {
+          "correct": 379,
+          "predicted": 4039,
+          "annotated": 4038,
+          "precision": 0.09383510769992573,
+          "recall": 0.09385834571570084,
+          "f1": 0.09384672526928314
+        },
+        "right_foot": {
+          "correct": 491,
+          "predicted": 3968,
+          "annotated": 4772,
+          "precision": 0.1237399193548387,
+          "recall": 0.1028918692372171,
+          "f1": 0.11235697940503432
+        }
+      }
+    },
+    "after": {
+      "frames": 6225,
+      "frames_with_pose": 6206,
+      "overall": {
+        "correct": 7704,
+        "predicted": 16571,
+        "annotated": 19586,
+        "precision": 0.464908575221773,
+        "recall": 0.393342183192076,
+        "f1": 0.4261415493542053
+      },
+      "limbs": {
+        "left_hand": {
+          "correct": 2187,
+          "predicted": 4017,
+          "annotated": 5264,
+          "precision": 0.544436146377894,
+          "recall": 0.41546352583586627,
+          "f1": 0.47128542182954425
+        },
+        "right_hand": {
+          "correct": 2785,
+          "predicted": 4177,
+          "annotated": 5512,
+          "precision": 0.6667464687574814,
+          "recall": 0.5052612481857764,
+          "f1": 0.5748787284549489
+        },
+        "left_foot": {
+          "correct": 1112,
+          "predicted": 4223,
+          "annotated": 4038,
+          "precision": 0.26331991475254557,
+          "recall": 0.2753838533927687,
+          "f1": 0.26921680183997093
+        },
+        "right_foot": {
+          "correct": 1620,
+          "predicted": 4154,
+          "annotated": 4772,
+          "precision": 0.38998555609051516,
+          "recall": 0.3394803017602682,
+          "f1": 0.36298453954738963
+        }
+      }
+    }
+  },
+  "clips": [
+    {
+      "clip": "p2a/green",
+      "before": {
+        "clip": "p2a/green",
+        "matched_boxes": 21,
+        "reference_boxes": 22,
+        "overall": {
+          "correct": 1495,
+          "predicted": 4992,
+          "annotated": 5275,
+          "precision": 0.2994791666666667,
+          "recall": 0.2834123222748815,
+          "f1": 0.2912243108989968
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 658,
+            "predicted": 1241,
+            "annotated": 1472,
+            "precision": 0.5302175664786463,
+            "recall": 0.4470108695652174,
+            "f1": 0.4850718761518614
+          },
+          "right_hand": {
+            "correct": 393,
+            "predicted": 1209,
+            "annotated": 1467,
+            "precision": 0.3250620347394541,
+            "recall": 0.26789366053169733,
+            "f1": 0.2937219730941704
+          },
+          "left_foot": {
+            "correct": 116,
+            "predicted": 1284,
+            "annotated": 1127,
+            "precision": 0.09034267912772585,
+            "recall": 0.10292812777284827,
+            "f1": 0.09622563251762754
+          },
+          "right_foot": {
+            "correct": 328,
+            "predicted": 1258,
+            "annotated": 1209,
+            "precision": 0.26073131955484896,
+            "recall": 0.27129859387923905,
+            "f1": 0.26591001216051885
+          }
+        },
+        "frames": 1666,
+        "frames_with_pose": 1659,
+        "processing_fps": 57.29,
+        "wall_id": "e6e368ddc777c159cd1ed1524c95f8288a66832ee84fbff9d3d5735852c2b928"
+      },
+      "after": {
+        "clip": "p2a/green",
+        "matched_boxes": 21,
+        "reference_boxes": 22,
+        "overall": {
+          "correct": 2734,
+          "predicted": 4426,
+          "annotated": 5275,
+          "precision": 0.6177135110709444,
+          "recall": 0.5182938388625592,
+          "f1": 0.5636532316256057
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 801,
+            "predicted": 1140,
+            "annotated": 1472,
+            "precision": 0.7026315789473684,
+            "recall": 0.5441576086956522,
+            "f1": 0.613323124042879
+          },
+          "right_hand": {
+            "correct": 1063,
+            "predicted": 1202,
+            "annotated": 1467,
+            "precision": 0.8843594009983361,
+            "recall": 0.7246080436264485,
+            "f1": 0.796553016110903
+          },
+          "left_foot": {
+            "correct": 439,
+            "predicted": 1047,
+            "annotated": 1127,
+            "precision": 0.4192932187201528,
+            "recall": 0.3895297249334516,
+            "f1": 0.40386384544618215
+          },
+          "right_foot": {
+            "correct": 431,
+            "predicted": 1037,
+            "annotated": 1209,
+            "precision": 0.4156219864995178,
+            "recall": 0.3564929693961952,
+            "f1": 0.383793410507569
+          }
+        },
+        "frames": 1666,
+        "frames_with_pose": 1666,
+        "processing_fps": 61.07,
+        "wall_id": "e6e368ddc777c159cd1ed1524c95f8288a66832ee84fbff9d3d5735852c2b928"
+      }
+    },
+    {
+      "clip": "p4/orange",
+      "before": {
+        "clip": "p4/orange",
+        "matched_boxes": 21,
+        "reference_boxes": 31,
+        "overall": {
+          "correct": 881,
+          "predicted": 3456,
+          "annotated": 3616,
+          "precision": 0.25491898148148145,
+          "recall": 0.24363938053097345,
+          "f1": 0.24915158371040724
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 441,
+            "predicted": 904,
+            "annotated": 932,
+            "precision": 0.48783185840707965,
+            "recall": 0.47317596566523606,
+            "f1": 0.4803921568627451
+          },
+          "right_hand": {
+            "correct": 171,
+            "predicted": 751,
+            "annotated": 1062,
+            "precision": 0.22769640479360853,
+            "recall": 0.16101694915254236,
+            "f1": 0.1886376172090458
+          },
+          "left_foot": {
+            "correct": 139,
+            "predicted": 887,
+            "annotated": 746,
+            "precision": 0.15670800450958286,
+            "recall": 0.1863270777479893,
+            "f1": 0.1702388242498469
+          },
+          "right_foot": {
+            "correct": 130,
+            "predicted": 914,
+            "annotated": 876,
+            "precision": 0.1422319474835886,
+            "recall": 0.14840182648401826,
+            "f1": 0.1452513966480447
+          }
+        },
+        "frames": 1250,
+        "frames_with_pose": 1250,
+        "processing_fps": 59.39,
+        "wall_id": "b8c1bb1bd4ae2c4e1a19418b69bbfdbcfa4071000370039f3ee7acb48e71551b"
+      },
+      "after": {
+        "clip": "p4/orange",
+        "matched_boxes": 21,
+        "reference_boxes": 31,
+        "overall": {
+          "correct": 1385,
+          "predicted": 3280,
+          "annotated": 3616,
+          "precision": 0.4222560975609756,
+          "recall": 0.38301991150442477,
+          "f1": 0.4016821345707657
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 506,
+            "predicted": 899,
+            "annotated": 932,
+            "precision": 0.5628476084538376,
+            "recall": 0.5429184549356223,
+            "f1": 0.5527034407427636
+          },
+          "right_hand": {
+            "correct": 290,
+            "predicted": 643,
+            "annotated": 1062,
+            "precision": 0.4510108864696734,
+            "recall": 0.2730696798493409,
+            "f1": 0.34017595307917886
+          },
+          "left_foot": {
+            "correct": 238,
+            "predicted": 870,
+            "annotated": 746,
+            "precision": 0.2735632183908046,
+            "recall": 0.3190348525469169,
+            "f1": 0.29455445544554454
+          },
+          "right_foot": {
+            "correct": 351,
+            "predicted": 868,
+            "annotated": 876,
+            "precision": 0.4043778801843318,
+            "recall": 0.4006849315068493,
+            "f1": 0.4025229357798165
+          }
+        },
+        "frames": 1250,
+        "frames_with_pose": 1250,
+        "processing_fps": 58.95,
+        "wall_id": "b8c1bb1bd4ae2c4e1a19418b69bbfdbcfa4071000370039f3ee7acb48e71551b"
+      }
+    },
+    {
+      "clip": "p8/orange",
+      "before": {
+        "clip": "p8/orange",
+        "matched_boxes": 16,
+        "reference_boxes": 31,
+        "overall": {
+          "correct": 551,
+          "predicted": 3207,
+          "annotated": 3068,
+          "precision": 0.17181166198939818,
+          "recall": 0.17959582790091264,
+          "f1": 0.17561752988047807
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 236,
+            "predicted": 785,
+            "annotated": 868,
+            "precision": 0.3006369426751592,
+            "recall": 0.271889400921659,
+            "f1": 0.28554143980641256
+          },
+          "right_hand": {
+            "correct": 191,
+            "predicted": 889,
+            "annotated": 868,
+            "precision": 0.21484814398200225,
+            "recall": 0.22004608294930875,
+            "f1": 0.2174160500853728
+          },
+          "left_foot": {
+            "correct": 124,
+            "predicted": 801,
+            "annotated": 663,
+            "precision": 0.15480649188514356,
+            "recall": 0.1870286576168929,
+            "f1": 0.16939890710382513
+          },
+          "right_foot": {
+            "correct": 0,
+            "predicted": 732,
+            "annotated": 669,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "frames": 985,
+        "frames_with_pose": 985,
+        "processing_fps": 53.7,
+        "wall_id": "078f5c0e2e56c43bb7e977c0c10b26bd6b6dae4dd4026e6ab787f1b1c006a22d"
+      },
+      "after": {
+        "clip": "p8/orange",
+        "matched_boxes": 16,
+        "reference_boxes": 31,
+        "overall": {
+          "correct": 915,
+          "predicted": 2540,
+          "annotated": 3068,
+          "precision": 0.36023622047244097,
+          "recall": 0.2982398956975228,
+          "f1": 0.32631954350927245
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 310,
+            "predicted": 583,
+            "annotated": 868,
+            "precision": 0.5317324185248714,
+            "recall": 0.35714285714285715,
+            "f1": 0.4272915230875258
+          },
+          "right_hand": {
+            "correct": 276,
+            "predicted": 718,
+            "annotated": 868,
+            "precision": 0.38440111420612816,
+            "recall": 0.31797235023041476,
+            "f1": 0.3480453972257251
+          },
+          "left_foot": {
+            "correct": 313,
+            "predicted": 665,
+            "annotated": 663,
+            "precision": 0.4706766917293233,
+            "recall": 0.4720965309200603,
+            "f1": 0.4713855421686747
+          },
+          "right_foot": {
+            "correct": 16,
+            "predicted": 574,
+            "annotated": 669,
+            "precision": 0.027874564459930314,
+            "recall": 0.02391629297458894,
+            "f1": 0.02574416733708769
+          }
+        },
+        "frames": 985,
+        "frames_with_pose": 985,
+        "processing_fps": 57.99,
+        "wall_id": "078f5c0e2e56c43bb7e977c0c10b26bd6b6dae4dd4026e6ab787f1b1c006a22d"
+      }
+    },
+    {
+      "clip": "p5/green",
+      "before": {
+        "clip": "p5/green",
+        "matched_boxes": 19,
+        "reference_boxes": 22,
+        "overall": {
+          "correct": 1169,
+          "predicted": 4389,
+          "annotated": 7627,
+          "precision": 0.266347687400319,
+          "recall": 0.1532712731086928,
+          "f1": 0.1945739014647137
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 408,
+            "predicted": 1112,
+            "annotated": 1992,
+            "precision": 0.3669064748201439,
+            "recall": 0.20481927710843373,
+            "f1": 0.26288659793814434
+          },
+          "right_hand": {
+            "correct": 728,
+            "predicted": 1146,
+            "annotated": 2115,
+            "precision": 0.6352530541012217,
+            "recall": 0.3442080378250591,
+            "f1": 0.4464888071143821
+          },
+          "left_foot": {
+            "correct": 0,
+            "predicted": 1067,
+            "annotated": 1502,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "right_foot": {
+            "correct": 33,
+            "predicted": 1064,
+            "annotated": 2018,
+            "precision": 0.03101503759398496,
+            "recall": 0.01635282457879088,
+            "f1": 0.021414665801427646
+          }
+        },
+        "frames": 2324,
+        "frames_with_pose": 2116,
+        "processing_fps": 57.19,
+        "wall_id": "baeb8e61d71d2a186ea3ae3630b6b60c2fda76bad9583e466cb1894e7a5d6bcd"
+      },
+      "after": {
+        "clip": "p5/green",
+        "matched_boxes": 19,
+        "reference_boxes": 22,
+        "overall": {
+          "correct": 2670,
+          "predicted": 6325,
+          "annotated": 7627,
+          "precision": 0.42213438735177866,
+          "recall": 0.35007211223285695,
+          "f1": 0.3827408256880734
+        },
+        "limbs": {
+          "left_hand": {
+            "correct": 570,
+            "predicted": 1395,
+            "annotated": 1992,
+            "precision": 0.40860215053763443,
+            "recall": 0.286144578313253,
+            "f1": 0.3365810451727192
+          },
+          "right_hand": {
+            "correct": 1156,
+            "predicted": 1614,
+            "annotated": 2115,
+            "precision": 0.7162329615861215,
+            "recall": 0.5465721040189125,
+            "f1": 0.6200053633681952
+          },
+          "left_foot": {
+            "correct": 122,
+            "predicted": 1641,
+            "annotated": 1502,
+            "precision": 0.07434491163924437,
+            "recall": 0.08122503328894808,
+            "f1": 0.07763283487114223
+          },
+          "right_foot": {
+            "correct": 822,
+            "predicted": 1675,
+            "annotated": 2018,
+            "precision": 0.49074626865671644,
+            "recall": 0.40733399405351833,
+            "f1": 0.44516653127538586
+          }
+        },
+        "frames": 2324,
+        "frames_with_pose": 2305,
+        "processing_fps": 58.63,
+        "wall_id": "baeb8e61d71d2a186ea3ae3630b6b60c2fda76bad9583e466cb1894e7a5d6bcd"
+      }
+    }
+  ]
+}

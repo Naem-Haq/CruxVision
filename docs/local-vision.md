@@ -28,7 +28,7 @@ Tap any detected hold to toggle its inclusion. **Save route** downloads the sele
 
 ## Track a recorded climb or camera
 
-Record one climber. Begin with a clear view of all relevant holds, including nearby off-route holds. Keep hands, feet and the whole route visible. Handheld is fine if framing stays aligned. Avoid zooming or following the climber with the camera. Keep the original video and use a separate output directory per attempt because repeated runs overwrite files.
+Record one climber. Begin with a clear view of all relevant holds, including nearby off-route holds. Keep hands, feet and the whole route visible. Handheld is fine if framing stays aligned. Avoid zooming or following the climber with the camera. Keep the original video and use a separate output directory per attempt to preserve earlier results. Both commands guard existing outputs. Pass `--overwrite` only when intentionally replacing a run.
 
 From the repository in PowerShell, replace the clip path below.
 
@@ -39,7 +39,9 @@ $clip = "C:\Videos\climb.mp4"
 Start-Process .\runs\wall1\wall.html
 ```
 
-Choose the colour first. In Route mode tap holds to correct membership. Switch to Start (cyan) or Finish (pink) and tap one or more holds. Tap again to remove a designation. Endpoints automatically join the route. Save route and use the downloaded file below. Regenerate older maps to enable endpoints. The tracker checks that the saved IDs belong to the same map.
+If the opening frame is obstructed, add `--reference-frame 75` to the calibration command to use frame 75 (counting from zero). Choose a frame with the same framing as the climb. Analysis still begins at frame zero.
+
+Choose the colour first. In Route mode tap holds to correct membership. Switch to Start (cyan) or Finish (pink) and tap one or more holds. Tap again to remove a designation. Endpoints automatically join the route. For a missed hold, choose **Add missed hold** and tap opposite corners of a tight rectangle. It joins the route automatically. Toggle it off to keep it available for off-route detection. Manually added rectangles are approximate masks. **Undo** reverses edits, including changing the colour. **Save route** exports the selection and manual geometry. **Open route** restores the file in the same map. Regenerate old HTML maps to access these controls. Use the actual downloaded filename below. The tracker checks that the saved IDs belong to the same map.
 
 ```powershell
 & $py -m computer_vision.track $clip --wall runs/wall1/wall.json --route "$HOME\Downloads\route.json" --output runs/attempt1
@@ -48,8 +50,8 @@ Choose the colour first. In Route mode tap holds to correct membership. Switch t
 
 Camera index 0 opens a local OpenCV window. For live route checks, run the same two-stage calibration workflow with 0 in place of the clip and keep the camera aligned between runs. Without a route, the tracker estimates contacts across all holds and leaves compliance unset. Press P to suspend contacts if outlines drift. Realign before resuming or stop and recalibrate. Q or Escape exits. Use --headless for unattended video processing.
 
-YOLO11s Pose weights download on first use if absent. The tracker follows the largest initial person by centre proximity and can switch people after an occlusion. It projects wrists and ankles slightly toward hands and shoes, smooths positions, and checks polygon distance relative to torso size. Slow movement and sustained proximity establish contact. Release uses a wider distance and delay. Missing landmarks become unknown. Apparent contact and off-route flags need human review. Reaching a finish hold alone does not establish completion.
+YOLO11s Pose weights download on first use if absent. The tracker follows the largest initial person by centre proximity and can switch people after an occlusion. It crops around the previous body box, searches the full frame again if needed, and converts landmarks back to wall coordinates. Contacts use smoothed wrists and points below the ankles, with distance thresholds scaled to the torso. Slow movement and sustained proximity establish contact. Release uses a wider distance and delay. Missing landmarks become unknown. Apparent contact and off-route flags need human review. Reaching a finish hold alone does not establish completion.
 
-Each run writes pose.jsonl (visible COCO joint indices and pixel positions), events.jsonl (timestamped limb state changes, endpoint and off-route flags) and summary.json. Recorded inputs also produce a silent overlay.mp4. Camera mode displays the overlay without recording raw footage. The browser handles route editing. Tracking currently runs locally in Python.
+Each run writes pose.jsonl (visible COCO joint indices and pixel positions), events.jsonl (timestamped limb state changes, endpoint and off-route flags) and summary.json. The summary gives analysed duration, estimated hold IDs, possible off-route IDs and the first estimated hand contact with each endpoint type. These times are relative to the recording. A missing time means no such event was detected. The run saves the route in used-route.json, or null when no route was supplied. Recorded inputs also produce a silent overlay.mp4. Camera mode displays the overlay without recording raw footage. The browser handles route editing. Tracking currently runs locally in Python.
 
 Run `python -m unittest discover` and `node --test computer_vision/route.test.cjs` for regression checks. See [evaluation results and limitations](evaluation.md).
