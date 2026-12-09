@@ -1,0 +1,47 @@
+{
+  "clip": "p3/orange",
+  "matched_boxes": 24,
+  "reference_boxes": 31,
+  "overall": {
+    "correct": 840,
+    "predicted": 2331,
+    "annotated": 2726,
+    "precision": 0.36036036036036034,
+    "recall": 0.30814380044020545,
+    "f1": 0.3322127743721574
+  },
+  "limbs": {
+    "left_hand": {
+      "correct": 322,
+      "predicted": 536,
+      "annotated": 729,
+      "precision": 0.6007462686567164,
+      "recall": 0.44170096021947874,
+      "f1": 0.509090909090909
+    },
+    "right_hand": {
+      "correct": 211,
+      "predicted": 548,
+      "annotated": 751,
+      "precision": 0.38503649635036497,
+      "recall": 0.2809587217043941,
+      "f1": 0.3248652809853734
+    },
+    "left_foot": {
+      "correct": 233,
+      "predicted": 653,
+      "annotated": 666,
+      "precision": 0.3568147013782542,
+      "recall": 0.34984984984984985,
+      "f1": 0.35329795299469297
+    },
+    "right_foot": {
+      "correct": 74,
+      "predicted": 594,
+      "annotated": 580,
+      "precision": 0.12457912457912458,
+      "recall": 0.12758620689655173,
+      "f1": 0.1260647359454855
+    }
+  }
+}
