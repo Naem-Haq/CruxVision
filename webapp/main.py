@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from computer_vision.auto_route import RouteDetector
 from computer_vision.contact import (
     LIMBS,
     Limb,
@@ -113,9 +114,12 @@ async def wall(request: Request):
 
 
 class Attempt:
-    def __init__(self, wall_map, selection):
+    def __init__(self, wall_map, selection, automatic=False):
         self.wall = route_wall(wall_map, selection)
         self.ids, self.starts, self.finishes = validate_route(self.wall, selection)
+        self.detector = RouteDetector(self.wall["holds"]) if automatic else None
+        if automatic:
+            self.ids = None
         self.masks = WallMasks(
             {h["id"]: np.int32(h["polygon"]) for h in self.wall["holds"]}
         )
@@ -141,17 +145,30 @@ class Attempt:
             joints = self.pose.read(image, t)
         self.last = t
         contacts = estimate(self.states, t, joints, self.masks, h)
+        if self.detector and self.ids is None:
+            self.detector.update(contacts, t)
+            if self.detector.confirmed:
+                self.ids = {
+                    i
+                    for i, c in self.detector.colours.items()
+                    if c == self.detector.confirmed
+                }
         for limb, (_, hold) in contacts.items():
             if hold is None:
                 continue
             self.used.add(hold)
-            if self.ids is not None and hold not in self.ids:
+            if (
+                self.ids is not None
+                and hold not in self.ids
+                and (self.detector is None or hold in self.detector.colours)
+            ):
                 self.off.add(hold)
             if "hand" in limb:
                 for key, ids in (("start", self.starts), ("finish", self.finishes)):
                     if hold in ids and self.endpoints[key] is None:
                         self.endpoints[key] = t
         return {
+            "detection": self.detector.status() if self.detector else None,
             "joints": {i: v.tolist() for i, v in joints.items()},
             "contacts": contacts,
             "used": len(self.used),
@@ -180,7 +197,9 @@ async def track(socket: WebSocket):
         wall_map = walls.get(config["wall_id"])
         if wall_map is None:
             raise ValueError("Wall calibration expired. Calibrate again.")
-        attempt = await run_in_threadpool(Attempt, wall_map, config.get("route"))
+        attempt = await run_in_threadpool(
+            Attempt, wall_map, config.get("route"), config.get("automatic") is True
+        )
         await socket.send_json({"ready": True})
         while True:
             packet = await socket.receive_bytes()
