@@ -2,6 +2,10 @@
 
 The PC runs the models. The browser decodes photos and videos and sends individual frames to FastAPI. Use the existing Python environment, the trained checkpoint in runs/holds/weights/best.pt and the YOLO11s Pose weights. See [model setup](local-vision.md).
 
+## First-time setup
+
+Install Python 3.12 and Node.js 22.17 or later with npm. From PowerShell run `./setup-web.ps1` for the NVIDIA laptop or `./setup-web.ps1 -Cpu` on a fresh CPU-only machine. This creates the environment, installs FastAPI and the vision dependencies, builds React with TypeScript and checks the backend import. Copy the trained best.pt into runs/holds/weights on a second machine. The training datasets are optional for inference. A phone can use the laptop server directly.
+
 ## Start on the PC
 
 Run these commands from the repository root in PowerShell. Install dependencies and build once, then use the last command whenever you restart the server.
@@ -44,3 +48,12 @@ Mixed evidence keeps the route pending. Three consecutive distinct hand holds of
 For adjacent routes sharing a colour, edit the wall map and select the intended holds manually. Editing switches to manual mode. Stop and rerun analysis to apply a correction.
 
 Development replay of six existing The Way Up contact logs confirmed the expected colour on five and left one unresolved. These clips informed tuning and cover two routes. Confirmation can occur late in a climb.
+
+
+## Completion and timing
+
+Use one attempt per clip. Mark the finish before analysis. Editing switches to manual selection. Re-enable automatic colour detection after marking endpoints if desired.
+
+Timing begins at the first estimated hand contact on any marked start, or the first hand contact anywhere when starts are unset. Both hands must stay on designated finish holds continuously for one second. They may share a hold. Missing contact or a sampling gap over 0.35 seconds resets the confirmation timer. Completion freezes the climb statistics and records the confirmation timestamp. Possible off-route contacts are reported separately.
+
+For an unfinished attempt, elapsed time ends at the last observed limb contact. Long gaps between attempts will inflate this estimate. Each new limb placement counts once, including re-grips. Shared hold time counts once across limbs. The CLI writes these measurements under climb in summary.json. The browser displays the same measurements in Attempt review. All results depend on estimated contacts and wall alignment.
