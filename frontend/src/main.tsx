@@ -6,7 +6,8 @@ type Point = [number, number]
 type Hold = {id:number; colour:string; polygon:Point[]}
 type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
 type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:number[]; manual:Hold[]}
-type Result = {seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+type Detection = {recovered:boolean; candidate:string|null; confirmed:string|null; checked:number; matches:number; ambiguous:boolean}
+type Result = {detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
 const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
 const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
 const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
@@ -44,6 +45,7 @@ function App(){
   const [reference,setReference]=useState('')
   const [wall,setWall]=useState<Wall>()
   const [route,setRoute]=useState<Route>()
+  const [automatic,setAutomatic]=useState(true)
   const [colour,setColour]=useState('')
   const [mode,setMode]=useState('route')
   const [history,setHistory]=useState<Route[]>([])
@@ -130,7 +132,7 @@ function App(){
       const data=await response.json()
       if(token!==generation.current)return
       if(!response.ok) throw Error(data.detail)
-      setWall(data);setRoute(blank(data));setHistory([]);setColour('');setCorner(undefined)
+      setAutomatic(kind!=='photo');setWall(data);setRoute(blank(data));setHistory([]);setColour('');setCorner(undefined)
       setReference(URL.createObjectURL(frame));setShowLive(false);setResult(undefined);setTotals(undefined);timeline.current=[]
       setMode(data.holds.length ? 'route' : 'add')
     }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Calibration failed.')}
@@ -140,6 +142,7 @@ function App(){
   function change(next:Route){
     if(!route)return
     timeline.current=[];setResult(undefined);setTotals(undefined)
+    setAutomatic(false)
     setHistory(h=>[...h.slice(-49),route]);setRoute(next)
   }
   function toggle(id:number){
@@ -182,7 +185,7 @@ function App(){
         socket.onclose=()=>reject(Error('Tracking connection closed.'))
       })
       const init=receive(socket)
-      socket.send(JSON.stringify({wall_id:wall.wall_id,route:route.hold_ids.length?route:null}))
+      socket.send(JSON.stringify({wall_id:wall.wall_id,automatic,route:route.hold_ids.length?route:null}))
       await init
       const start=performance.now()
       let last=-1
@@ -227,6 +230,15 @@ function App(){
     if(time>timeline.current.at(-1)!.seconds+.11){setResult(undefined);return}
     setResult(timeline.current[Math.min(timeline.current.length-1,Math.floor(time*10))])
   }
+  const detection=totals?.detection
+  const inferred=showLive && automatic ? result?.detection?.confirmed : null
+  const routeMessage=detection?.ambiguous
+    ? 'Mixed contacts. Waiting for three consecutive holds of one colour. You can also select manually.'
+    : detection?.confirmed
+      ? 'Confirmed '+detection.confirmed+' route · '+(detection.recovered?'three consecutive matches':detection.matches+' matching follow-up holds')
+      : detection?.candidate
+        ? 'Possible '+detection.candidate+' route · '+detection.matches+' of 2 matches from '+detection.checked+' follow-up holds'
+        : 'Waiting for a steady starting hand contact.'
   const exportRoute=()=>{
     if(!route)return
     const href=URL.createObjectURL(new Blob([JSON.stringify(route,null,2)],{type:'application/json'}))
@@ -246,9 +258,11 @@ function App(){
           {!url&&!name&&<div className="empty"><span aria-hidden>◇</span><h2>Start with a wall view</h2><p>Choose a photo or clip with all relevant holds visible.</p></div>}
           {wall&&<svg className={showLive?'overlay passive':'overlay'} viewBox={'0 0 '+wall.width+' '+wall.height} aria-label="Climbing holds" onClick={drawHold}>
             <g>{holds.map(h=>{
-              const selected=route?.hold_ids.includes(h.id), start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
+              const selected=inferred?h.colour===inferred:route?.hold_ids.includes(h.id)
+              const outside=automatic?!!inferred && !selected && !['unknown','manual'].includes(h.colour):!selected && !!route?.hold_ids.length
+              const start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
               const touching=showLive&&active.has(h.id)
-              const stroke=touching?(selected||!route?.hold_ids.length?'#e7ff70':'#ff6458'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):'transparent'
+              const stroke=touching?(outside?'#ff6458':'#e7ff70'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):'transparent'
               return <polygon key={h.id} points={h.polygon.map(pt=>pt.join(',')).join(' ')} stroke={stroke} fill={selected||touching?stroke:'transparent'} fillOpacity={touching?.42:.18}
                 role={showLive?undefined:'button'} aria-label={'Hold '+h.id+(start?' start':finish?' finish':'')} aria-pressed={showLive?undefined:!!selected} tabIndex={showLive?-1:0}
                 onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(h.id)}}} onClick={()=>toggle(h.id)}/>
@@ -267,6 +281,10 @@ function App(){
           {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
           <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
           {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={running?stop:track}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
+          {wall&&kind!=='photo'&&<label className="auto"><input type="checkbox" checked={automatic} disabled={running} onChange={e=>{
+            setAutomatic(e.target.checked);setResult(undefined);setTotals(undefined);timeline.current=[]
+          }}/> Detect route from hand contacts</label>}
+          {automatic&&wall&&kind!=='photo'&&<p aria-live="polite">{totals?routeMessage:'The starting colour needs two matches among the next three distinct hand holds. Off-route checks wait for confirmation. Editing holds switches to manual selection.'}</p>}
           {busy&&<p role="status">{busy}{result&&' · '+result.seconds.toFixed(1)+' s'}</p>}
           {error&&<p role="alert">{error}</p>}</section>
           {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>
@@ -274,7 +292,7 @@ function App(){
             <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
             <p>{mode==='add'?(corner?'Tap the opposite corner.':'Tap two corners to outline a missed hold.'):'Tap an outline to edit it. Cyan marks starts and pink marks finishes.'}</p>
             <div className="row"><button disabled={!history.length} onClick={()=>{timeline.current=[];setResult(undefined);setTotals(undefined);setRoute(history.at(-1));setHistory(history.slice(0,-1));setColour('');setCorner(undefined)}}>Undo</button><button disabled={!route.hold_ids.length} onClick={exportRoute}>Save route</button></div></fieldset></section>}
-          {totals&&<section className="card"><h2>Attempt review</h2><dl><div><dt>Estimated holds</dt><dd>{totals.used}</dd></div><div><dt>Possible off-route</dt><dd>{route?.hold_ids.length?totals.off.length:'—'}</dd></div><div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div></dl>
+          {totals&&<section className="card"><h2>Attempt review</h2><dl><div><dt>Estimated holds</dt><dd>{totals.used}</dd></div><div><dt>Possible off-route</dt><dd>{(automatic?!!detection?.confirmed:!!route?.hold_ids.length)?totals.off.length:'—'}</dd></div><div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div></dl>
             <p>{fps.toFixed(1)} processed FPS · {totals.seconds.toFixed(1)} s analysed</p>
             <p>First hand contact · Start {totals.endpoints.start?.toFixed(1)??'—'} · Finish {totals.endpoints.finish?.toFixed(1)??'—'} (seconds)</p>
             <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p></section>}

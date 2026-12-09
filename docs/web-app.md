@@ -34,3 +34,13 @@ Open http://192.168.1.25:8001 on the phone using the actual address. The PC must
 4. Replay the clip to inspect skeletons and estimated contacts. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
 
 Use a browser-supported format such as H.264 MP4. Sample buttons depend on the local ClimbInst validation image 650.jpg and the extracted The Way Up clip datasets/sample/p3/orange.mp4. Closing the page clears the browser attempt.
+
+## Automatic route colour
+
+Video and camera analysis start with **Detect route from hand contacts** enabled. Keep the start of the attempt in view. A hand contact must persist for 0.65 seconds after contact filtering. The first identifiable placement suggests a colour. Two matching colours among the next three distinct hand holds confirm it. Both hands sharing one hold count once. Feet, unknown colours and manually drawn rectangles do not vote.
+
+Mixed evidence keeps the route pending. Three consecutive distinct hand holds of one colour can resolve the conflict. After confirmation the colour stays fixed and possible off-route contacts are flagged from that point onward. Earlier contacts remain unflagged. Unknown and manual holds are excluded from automatic compliance checks.
+
+For adjacent routes sharing a colour, edit the wall map and select the intended holds manually. Editing switches to manual mode. Stop and rerun analysis to apply a correction.
+
+Development replay of six existing The Way Up contact logs confirmed the expected colour on five and left one unresolved. These clips informed tuning and cover two routes. Confirmation can occur late in a climb.
