@@ -1,0 +1,286 @@
+import {useEffect, useRef, useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import './style.css'
+
+type Point = [number, number]
+type Hold = {id:number; colour:string; polygon:Point[]}
+type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
+type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:number[]; manual:Hold[]}
+type Result = {seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
+const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
+const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
+
+function jpeg(source:HTMLVideoElement|HTMLImageElement):Promise<Blob> {
+  const width = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth
+  const height = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight
+  const ratio = Math.min(1,1600/Math.max(width,height))
+  if (!width || !height) return Promise.reject(Error('Wait for the media to load.'))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width*ratio)
+  canvas.height = Math.round(height*ratio)
+  canvas.getContext('2d')!.drawImage(source,0,0,canvas.width,canvas.height)
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob) : reject(Error('Could not capture frame.')),'image/jpeg',.9))
+}
+
+function receive(socket:WebSocket):Promise<Result & {ready?:boolean}> {
+  return new Promise((resolve,reject)=>{
+    const cleanup=()=>{clearTimeout(timer);socket.removeEventListener('message',message);socket.removeEventListener('close',closed)}
+    const closed=()=>{cleanup();reject(Error('Tracking connection closed.'))}
+    const message=(event:MessageEvent)=>{
+      cleanup()
+      const response=JSON.parse(event.data)
+      if(response.error) reject(Error(response.error)); else resolve(response)
+    }
+    const timer=setTimeout(()=>{cleanup();reject(Error('Tracking response timed out.'))},30000)
+    socket.addEventListener('message',message)
+    socket.addEventListener('close',closed)
+  })
+}
+
+function App(){
+  const [kind,setKind]=useState<'photo'|'video'|'camera'>('photo')
+  const [url,setUrl]=useState('')
+  const [reference,setReference]=useState('')
+  const [wall,setWall]=useState<Wall>()
+  const [route,setRoute]=useState<Route>()
+  const [colour,setColour]=useState('')
+  const [mode,setMode]=useState('route')
+  const [history,setHistory]=useState<Route[]>([])
+  const [corner,setCorner]=useState<Point>()
+  const [result,setResult]=useState<Result>()
+  const [totals,setTotals]=useState<Result>()
+  const [fps,setFps]=useState(0)
+  const [busy,setBusy]=useState('')
+  const [error,setError]=useState('')
+  const [name,setName]=useState('')
+  const [ready,setReady]=useState(false)
+  const [showLive,setShowLive]=useState(false)
+  const video=useRef<HTMLVideoElement>(null)
+  const photo=useRef<HTMLImageElement>(null)
+  const camera=useRef<MediaStream|null>(null)
+  const connection=useRef<WebSocket|null>(null)
+  const timeline=useRef<Result[]>([])
+  const generation=useRef(0)
+  const mediaGeneration=useRef(0)
+  const running=busy==='Tracking' || busy==='Analysing'
+  const holds=wall ? [...wall.holds,...(route?.manual??[])] : []
+  const active=new Set(Object.values(result?.contacts??{}).map(([,id])=>id))
+  const colours=[...new Set(wall?.holds.map(h=>h.colour)??[])].sort()
+
+  useEffect(()=>()=>{if(url.startsWith('blob:')) URL.revokeObjectURL(url)},[url])
+  useEffect(()=>()=>{if(reference) URL.revokeObjectURL(reference)},[reference])
+  useEffect(()=>()=>{camera.current?.getTracks().forEach(track=>track.stop()); connection.current?.close()},[])
+  useEffect(()=>{if(kind==='camera'&&video.current&&camera.current) video.current.srcObject=camera.current},[kind,name])
+
+  function stop(){
+    generation.current++
+    connection.current?.close()
+    connection.current=null
+    setBusy('')
+  }
+
+  function reset(){
+    mediaGeneration.current++
+    stop()
+    camera.current?.getTracks().forEach(track=>track.stop())
+    camera.current=null
+    if(video.current)video.current.srcObject=null
+    setWall(undefined);setRoute(undefined);setReference('');setHistory([]);setError('');setCorner(undefined)
+    setShowLive(false);setResult(undefined);setTotals(undefined);timeline.current=[];setColour('');setMode('route')
+    setReady(false);setUrl('');setName('')
+  }
+
+  function choose(file?:File){
+    if(!file?.size) return
+    reset()
+    setKind(file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(file.name) ? 'video' : 'photo')
+    setUrl(URL.createObjectURL(file));setName(file.name)
+  }
+
+  function sample(type:'photo'|'video'){
+    reset();setKind(type);setName(type==='photo'?'ClimbInst sample':'The Way Up sample')
+    setUrl('/api/sample/'+type)
+  }
+
+  async function startCamera(){
+    reset()
+    const token=mediaGeneration.current
+    if(!navigator.mediaDevices?.getUserMedia){
+      setError('Camera access requires HTTPS or localhost. You can still upload a clip.')
+      return
+    }
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false})
+      if(token!==mediaGeneration.current){stream.getTracks().forEach(track=>track.stop());return}
+      camera.current=stream;setKind('camera');setName('Live camera');setShowLive(true)
+      if(video.current) video.current.srcObject=stream
+    }catch{if(token===mediaGeneration.current)setError('Could not open the camera. Check browser permissions or upload a clip.')}
+  }
+
+  async function calibrate(){
+    const source=kind==='photo'?photo.current:video.current
+    if(!source) return
+    const token=++generation.current
+    setBusy('Detecting holds');setError('')
+    if(source instanceof HTMLVideoElement && kind==='video') source.pause()
+    try{
+      const frame=await jpeg(source)
+      const response=await fetch('/api/wall',{method:'POST',body:frame})
+      const data=await response.json()
+      if(token!==generation.current)return
+      if(!response.ok) throw Error(data.detail)
+      setWall(data);setRoute(blank(data));setHistory([]);setColour('');setCorner(undefined)
+      setReference(URL.createObjectURL(frame));setShowLive(false);setResult(undefined);setTotals(undefined);timeline.current=[]
+      setMode(data.holds.length ? 'route' : 'add')
+    }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Calibration failed.')}
+    finally{if(token===generation.current)setBusy('')}
+  }
+
+  function change(next:Route){
+    if(!route)return
+    timeline.current=[];setResult(undefined);setTotals(undefined)
+    setHistory(h=>[...h.slice(-49),route]);setRoute(next)
+  }
+  function toggle(id:number){
+    if(!route||running||showLive||mode==='add')return
+    const flip=(list:number[])=>list.includes(id)?list.filter(n=>n!==id):[...list,id]
+    const without=(list:number[])=>list.filter(n=>n!==id)
+    const include=route.hold_ids.includes(id)?route.hold_ids:[...route.hold_ids,id]
+    change({...route,
+      hold_ids:mode==='route'?flip(route.hold_ids):include,
+      start_ids:mode==='start'?flip(route.start_ids):without(route.start_ids),
+      finish_ids:mode==='finish'?flip(route.finish_ids):without(route.finish_ids)})
+  }
+  function drawHold(event:React.MouseEvent<SVGSVGElement>){
+    if(mode!=='add'||!wall||!route||showLive||running)return
+    const matrix=event.currentTarget.getScreenCTM()
+    if(!matrix)return
+    const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse())
+    const x=Math.round(p.x),y=Math.round(p.y)
+    if(x<0||y<0||x>=wall.width||y>=wall.height)return
+    if(!corner){setCorner([x,y]);return}
+    const [a,b]=corner
+    if(Math.abs(x-a)<2||Math.abs(y-b)<2)return
+    const id=Math.max(0,...holds.map(h=>h.id))+1
+    change({...route,hold_ids:[...route.hold_ids,id],manual:[...route.manual,{id,colour:'manual',polygon:[[a,b],[x,b],[x,y],[a,y]]}]})
+    setCorner(undefined);setMode('route')
+  }
+
+  async function track(){
+    const media=video.current
+    if(!wall||!media||!route)return
+    const token=++generation.current
+    setBusy(kind==='camera'?'Tracking':'Analysing');setError('');setResult(undefined);setTotals(undefined)
+    timeline.current=[];setShowLive(true);media.pause()
+    const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/track')
+    connection.current=socket
+    try{
+      await new Promise<void>((resolve,reject)=>{
+        socket.onopen=()=>resolve()
+        socket.onerror=()=>reject(Error('Could not connect to the tracking server.'))
+        socket.onclose=()=>reject(Error('Tracking connection closed.'))
+      })
+      const init=receive(socket)
+      socket.send(JSON.stringify({wall_id:wall.wall_id,route:route.hold_ids.length?route:null}))
+      await init
+      const start=performance.now()
+      let last=-1
+      setFps(0)
+      for(let frame=0;token===generation.current;frame++){
+        if(kind==='video'){
+          if(frame/10>=media.duration)break
+          const t=frame/10
+          if(Math.abs(media.currentTime-t)>.001){
+            await new Promise<void>((resolve,reject)=>{
+              const done=()=>{clearTimeout(timer);resolve()}
+              const timer=setTimeout(()=>{media.removeEventListener('seeked',done);reject(Error('Could not seek in this video.'))},5000)
+              media.addEventListener('seeked',done,{once:true});media.currentTime=t
+            })
+          }
+          if(token!==generation.current)break
+        }else if(media.paused){await media.play()}
+        const timestamp=kind==='video'?frame/10:(performance.now()-start)/1000
+        if(timestamp<=last)break
+        last=timestamp
+        const packet=new ArrayBuffer(8)
+        new DataView(packet).setFloat64(0,timestamp,true)
+        const image=await jpeg(media)
+        if(token!==generation.current)break
+        const next=receive(socket)
+        socket.send(new Blob([packet,image]))
+        const data=await next
+        if(token!==generation.current)break
+        if(kind==='video')timeline.current.push(data)
+        setFps((frame+1)*1000/Math.max(1,performance.now()-start))
+        setResult(data);setTotals(data)
+        if(kind==='camera')await new Promise(resolve=>setTimeout(resolve,65))
+      }
+      if(token===generation.current&&kind==='video')media.currentTime=0
+    }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Tracking failed.')}
+    finally{socket.close();if(token===generation.current){connection.current=null;setBusy('')}}
+  }
+
+  function replay(){
+    if(running||!timeline.current.length||!video.current)return
+    const time=video.current.currentTime
+    if(time>timeline.current.at(-1)!.seconds+.11){setResult(undefined);return}
+    setResult(timeline.current[Math.min(timeline.current.length-1,Math.floor(time*10))])
+  }
+  const exportRoute=()=>{
+    if(!route)return
+    const href=URL.createObjectURL(new Blob([JSON.stringify(route,null,2)],{type:'application/json'}))
+    const link=document.createElement('a');link.href=href;link.download='route.json';link.click()
+    setTimeout(()=>URL.revokeObjectURL(href),1000)
+  }
+  return <>
+    <header><span className="brand"><i aria-hidden>▲</i> CRUX<span>VISION</span></span><span className="header-note">CLIMBING ANALYSIS</span></header>
+    <main>
+      <section className="intro"><p className="kicker">WALL & MOVEMENT</p><h1>Read the wall.</h1><p>Map your holds, set a route and review each move.</p></section>
+      <div className="workspace">
+        <section className="stage" aria-label="Media and wall overlay">
+          {kind==='photo'&&url&&!reference&&<img ref={photo} src={url} alt="Uploaded climbing wall" onLoad={()=>setReady(true)} onError={()=>setError('This browser could not open the image.')}/>}
+          {kind!=='photo'&&(url||camera.current)&&<video ref={video} src={url||undefined} muted={kind==='camera'} autoPlay={kind==='camera'} playsInline controls={kind==='video'&&!running&&!reference || kind==='video'&&!running&&showLive}
+            hidden={!!reference&&!showLive} onLoadedData={()=>setReady(true)} onSeeked={replay} onTimeUpdate={replay} onError={()=>setError('This browser cannot play this video. Try an H.264 MP4.')}/>}
+          {reference&&!showLive&&<img src={reference} alt="Calibrated wall"/>}
+          {!url&&!name&&<div className="empty"><span aria-hidden>◇</span><h2>Start with a wall view</h2><p>Choose a photo or clip with all relevant holds visible.</p></div>}
+          {wall&&<svg className={showLive?'overlay passive':'overlay'} viewBox={'0 0 '+wall.width+' '+wall.height} aria-label="Climbing holds" onClick={drawHold}>
+            <g>{holds.map(h=>{
+              const selected=route?.hold_ids.includes(h.id), start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
+              const touching=showLive&&active.has(h.id)
+              const stroke=touching?(selected||!route?.hold_ids.length?'#e7ff70':'#ff6458'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):'transparent'
+              return <polygon key={h.id} points={h.polygon.map(pt=>pt.join(',')).join(' ')} stroke={stroke} fill={selected||touching?stroke:'transparent'} fillOpacity={touching?.42:.18}
+                role={showLive?undefined:'button'} aria-label={'Hold '+h.id+(start?' start':finish?' finish':'')} aria-pressed={showLive?undefined:!!selected} tabIndex={showLive?-1:0}
+                onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(h.id)}}} onClick={()=>toggle(h.id)}/>
+            })}</g>
+            {corner&&!showLive&&<circle cx={corner[0]} cy={corner[1]} r="6" fill="#ecff84"/>}
+            {showLive&&result&&bones.map(([a,b])=>result.joints[a]&&result.joints[b]&&<line key={a+'-'+b} x1={result.joints[a][0]} y1={result.joints[a][1]} x2={result.joints[b][0]} y2={result.joints[b][1]} stroke="#6be7ff" strokeWidth="3" vectorEffect="non-scaling-stroke"/>)}
+          </svg>}
+        </section>
+        <aside>
+          <section className="card"><h2>Source</h2><div className="row">
+            <label className="button">Choose media<input type="file" accept="image/*,video/*" disabled={!!busy} onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/></label>
+            <button disabled={!!busy} onClick={startCamera}>Camera</button>
+            {kind==='camera'&&name&&<button onClick={reset}>Close camera</button>}
+          </div>{name&&<p className="file-name">{name}</p>}{!name&&<div className="row samples"><button onClick={()=>sample("photo")}>Sample wall</button><button onClick={()=>sample("video")}>Sample clip</button></div>}
+          {kind==='video'&&!reference&&<p>Scrub to a clear wall frame, then detect holds.</p>}
+          {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
+          <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
+          {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={running?stop:track}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
+          {busy&&<p role="status">{busy}{result&&' · '+result.seconds.toFixed(1)+' s'}</p>}
+          {error&&<p role="alert">{error}</p>}</section>
+          {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>
+            <fieldset disabled={running||showLive}><label>Route colour <select value={colour} onChange={e=>{const c=e.target.value;setColour(c);setCorner(undefined);change({...route,hold_ids:holds.filter(h=>!c||h.colour===c).map(h=>h.id),start_ids:[],finish_ids:[]})}}><option value="">All holds</option>{colours.map(c=><option key={c}>{c}</option>)}</select></label>
+            <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
+            <p>{mode==='add'?(corner?'Tap the opposite corner.':'Tap two corners to outline a missed hold.'):'Tap an outline to edit it. Cyan marks starts and pink marks finishes.'}</p>
+            <div className="row"><button disabled={!history.length} onClick={()=>{timeline.current=[];setResult(undefined);setTotals(undefined);setRoute(history.at(-1));setHistory(history.slice(0,-1));setColour('');setCorner(undefined)}}>Undo</button><button disabled={!route.hold_ids.length} onClick={exportRoute}>Save route</button></div></fieldset></section>}
+          {totals&&<section className="card"><h2>Attempt review</h2><dl><div><dt>Estimated holds</dt><dd>{totals.used}</dd></div><div><dt>Possible off-route</dt><dd>{route?.hold_ids.length?totals.off.length:'—'}</dd></div><div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div></dl>
+            <p>{fps.toFixed(1)} processed FPS · {totals.seconds.toFixed(1)} s analysed</p>
+            <p>First hand contact · Start {totals.endpoints.start?.toFixed(1)??'—'} · Finish {totals.endpoints.finish?.toFixed(1)??'—'} (seconds)</p>
+            <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p></section>}
+        </aside>
+      </div>
+    </main>
+  </>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

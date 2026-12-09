@@ -1,0 +1,272 @@
+:root {
+  font:16px/1.45 system-ui,sans-serif;
+  color:#efefe6;
+  background:#111511;
+  color-scheme:dark;
+  --lime:#d9f872;
+  --line:#393f33;
+  --muted:#b3bbaa
+}
+
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0
+}
+header {
+  min-height:64px;
+  border-bottom:1px solid var(--line);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 clamp(16px,5vw,70px)
+}
+.brand {
+  font-weight:900;
+  letter-spacing:.08em
+}
+.brand span,.brand i,.kicker {
+  color:var(--lime)
+}
+.brand i {
+  font-style:normal;
+  margin-right:8px
+}
+.header-note,.kicker {
+  font-size:.72rem;
+  letter-spacing:.19em;
+  font-weight:800
+}
+.header-note {
+  color:var(--muted)
+}
+
+main {
+  max-width:1450px;
+  margin:auto;
+  padding:clamp(16px,4vw,60px)
+}
+.intro {
+  margin:0 0 24px
+}
+.intro h1 {
+  font-size:clamp(3rem,9vw,7.1rem);
+  letter-spacing:-.08em;
+  line-height:.95;
+  margin:.1em 0 .18em
+}
+.intro p,.card p {
+  margin:.5em 0;
+  color:var(--muted)
+}
+.intro .kicker {
+  color:var(--lime)
+}
+
+.workspace {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(270px,335px);
+  gap:18px;
+  align-items:start
+}
+.stage {
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:16px;
+  position:relative;
+  overflow:hidden;
+  background:#1a2017;
+  display:grid;
+  justify-items:center;
+  isolation:isolate
+}
+.stage img,.stage video {
+  display:block;
+  width:100%;
+  max-height:72vh;
+  object-fit:contain
+}
+.stage [hidden] {
+  display:none
+}
+.overlay {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  max-height:72vh
+}
+.overlay.passive {
+  pointer-events:none
+}
+.overlay polygon {
+  stroke-width:2;
+  vector-effect:non-scaling-stroke;
+  cursor:pointer
+}
+.overlay polygon:focus-visible,.overlay polygon:hover {
+  stroke:white;
+  stroke-width:3
+}
+.empty {
+  min-height:360px;
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  text-align:center;
+  padding:20px
+}
+.empty span {
+  font-size:5rem;
+  line-height:1;
+  color:var(--lime)
+}
+.empty h2,.empty p {
+  margin:5px 0
+}
+.empty p {
+  color:var(--muted)
+}
+
+aside {
+  display:grid;
+  gap:14px;
+  min-width:0
+}
+.card {
+  padding:16px;
+  border:1px solid var(--line);
+  background:#1d231b;
+  border-radius:14px;
+  min-width:0
+}
+.card h2 {
+  font-size:1rem;
+  margin:0 0 12px
+}
+.card small {
+  float:right;
+  color:var(--lime);
+  font-weight:550
+}
+.card p {
+  font-size:.87rem
+}
+.card p[role=alert] {
+  color:#ffb0a7
+}
+.file-name {
+  overflow-wrap:anywhere
+}
+.row {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap
+}
+
+button,.button,select {
+  min-height:44px;
+  background:#282f24;
+  color:inherit;
+  border:1px solid #525d48;
+  border-radius:7px;
+  padding:8px 11px;
+  font:inherit;
+  font-size:.88rem;
+  cursor:pointer
+}
+.button {
+  position:relative;
+  display:inline-flex;
+  align-items:center
+}
+.button input {
+  position:absolute;
+  width:1px;
+  height:1px;
+  opacity:0
+}
+.button:focus-within,:focus-visible {
+  outline:2px solid #72ebff;
+  outline-offset:3px
+}
+.button:has(:disabled),button:disabled,fieldset:disabled {
+  opacity:.55;
+  cursor:default
+}
+.primary {
+  background:var(--lime);
+  color:#18210e;
+  font-weight:800
+}
+.card>button {
+  margin:8px 6px 0 0
+}
+fieldset {
+  border:0;
+  padding:0;
+  margin:0;
+  min-width:0
+}
+fieldset label {
+  display:grid;
+  gap:4px;
+  margin-bottom:8px;
+  font-size:.84rem
+}
+select {
+  width:100%
+}
+dl {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:6px;
+  margin:0
+}
+dt {
+  font-size:.73rem;
+  color:var(--muted)
+}
+dd {
+  margin:0;
+  font-weight:750;
+  color:var(--lime)
+}
+ul {
+  padding:0;
+  margin:12px 0;
+  list-style:none
+}
+li {
+  display:flex;
+  justify-content:space-between;
+  font-size:.88rem
+}
+
+@media(max-width:740px) {
+  .workspace {
+  grid-template-columns:minmax(0,1fr)
+}
+.empty {
+  min-height:190px
+}
+.stage img,.stage video,.overlay {
+  max-height:55vh
+}
+.intro {
+  margin-bottom:16px
+}
+.header-note {
+  font-size:.62rem
+}
+.card {
+  padding:13px
+}
+
+}
+
+.samples {
+  margin-top:8px
+}
+
