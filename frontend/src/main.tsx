@@ -7,7 +7,9 @@ type Hold = {id:number; colour:string; polygon:Point[]}
 type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
 type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:number[]; manual:Hold[]}
 type Detection = {recovered:boolean; candidate:string|null; confirmed:string|null; checked:number; matches:number; ambiguous:boolean}
-type Result = {detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+type Usage = {id:number; placements:number; seconds:number; limbs:Record<string,number>}
+type Climb = {status:string; started:number|null; completed:number|null; duration:number|null; holds:Usage[]; off:number[]; placements:number}
+type Result = {climb:Climb; detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
 const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
 const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
 const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
@@ -214,7 +216,7 @@ function App(){
         socket.send(new Blob([packet,image]))
         const data=await next
         if(token!==generation.current)break
-        if(kind==='video')timeline.current.push(data)
+        if(kind==='video')timeline.current.push({...data,climb:{...data.climb,holds:[]}})
         setFps((frame+1)*1000/Math.max(1,performance.now()-start))
         setResult(data);setTotals(data)
         if(kind==='camera')await new Promise(resolve=>setTimeout(resolve,65))
@@ -290,9 +292,24 @@ function App(){
           {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>
             <fieldset disabled={running||showLive}><label>Route colour <select value={colour} onChange={e=>{const c=e.target.value;setColour(c);setCorner(undefined);change({...route,hold_ids:holds.filter(h=>!c||h.colour===c).map(h=>h.id),start_ids:[],finish_ids:[]})}}><option value="">All holds</option>{colours.map(c=><option key={c}>{c}</option>)}</select></label>
             <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
+            <p>Mark finish holds to check completion. Both hands must stay on marked finishes for one second. Timing begins on a marked start, or the first hand contact if none is marked.</p>
             <p>{mode==='add'?(corner?'Tap the opposite corner.':'Tap two corners to outline a missed hold.'):'Tap an outline to edit it. Cyan marks starts and pink marks finishes.'}</p>
             <div className="row"><button disabled={!history.length} onClick={()=>{timeline.current=[];setResult(undefined);setTotals(undefined);setRoute(history.at(-1));setHistory(history.slice(0,-1));setColour('');setCorner(undefined)}}>Undo</button><button disabled={!route.hold_ids.length} onClick={exportRoute}>Save route</button></div></fieldset></section>}
-          {totals&&<section className="card"><h2>Attempt review</h2><dl><div><dt>Estimated holds</dt><dd>{totals.used}</dd></div><div><dt>Possible off-route</dt><dd>{(automatic?!!detection?.confirmed:!!route?.hold_ids.length)?totals.off.length:'—'}</dd></div><div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div></dl>
+          {totals&&<section className="card"><h2>Attempt review</h2>
+            <p role="status">{totals.climb.status}{totals.climb.off.length>0?' · Review possible off-route contacts':''}</p>
+            <dl>
+              <div><dt>Climb time</dt><dd>{totals.climb.duration===null?'—':totals.climb.duration.toFixed(1)+' s'}</dd></div>
+              <div><dt>Unique holds</dt><dd>{totals.climb.holds.length}</dd></div>
+              <div><dt>Placements</dt><dd>{totals.climb.placements}</dd></div>
+              <div><dt>Possible off-route</dt><dd>{(automatic?!!detection?.confirmed:!!route?.hold_ids.length)?totals.climb.off.length:'—'}</dd></div>
+              <div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div>
+              <div><dt>Finish timestamp</dt><dd>{totals.climb.completed===null?'—':totals.climb.completed.toFixed(1)+' s'}</dd></div>
+            </dl>
+            <details><summary>Hold usage ({totals.climb.holds.length})</summary>
+              {totals.climb.holds.map(h=><p key={h.id}><strong>#{h.id}</strong> · {h.seconds.toFixed(1)} s · {h.placements} placements
+                {totals.climb.off.includes(h.id)?' · Possible off-route':''}<br/>
+                {Object.entries(h.limbs).map(([limb,count])=>limb.replace('_',' ')+' × '+count).join(', ')}</p>)}
+            </details>
             <p>{fps.toFixed(1)} processed FPS · {totals.seconds.toFixed(1)} s analysed</p>
             <p>First hand contact · Start {totals.endpoints.start?.toFixed(1)??'—'} · Finish {totals.endpoints.finish?.toFixed(1)??'—'} (seconds)</p>
             <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p></section>}

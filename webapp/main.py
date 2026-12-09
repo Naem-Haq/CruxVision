@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from computer_vision.auto_route import RouteDetector
+from computer_vision.climb import Climb
 from computer_vision.contact import (
     LIMBS,
     Limb,
@@ -127,6 +128,7 @@ class Attempt:
         with model_lock:
             self.pose = Pose(None, None, model=pose_model())
         self.last = -1
+        self.climb = Climb(self.starts, self.finishes)
         self.used = set()
         self.off = set()
         self.endpoints = {"start": None, "finish": None}
@@ -153,6 +155,9 @@ class Attempt:
                     for i, c in self.detector.colours.items()
                     if c == self.detector.confirmed
                 }
+        self.climb.update(
+            t, contacts, self.ids, self.detector.colours if self.detector else None
+        )
         for limb, (_, hold) in contacts.items():
             if hold is None:
                 continue
@@ -168,6 +173,7 @@ class Attempt:
                     if hold in ids and self.endpoints[key] is None:
                         self.endpoints[key] = t
         return {
+            "climb": self.climb.summary(),
             "detection": self.detector.status() if self.detector else None,
             "joints": {i: v.tolist() for i, v in joints.items()},
             "contacts": contacts,
