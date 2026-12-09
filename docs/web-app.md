@@ -1,0 +1,36 @@
+# Run CruxVision in a browser
+
+The PC runs the models. The browser decodes photos and videos and sends individual frames to FastAPI. Use the existing Python environment, the trained checkpoint in runs/holds/weights/best.pt and the YOLO11s Pose weights. See [model setup](local-vision.md).
+
+## Start on the PC
+
+Run these commands from the repository root in PowerShell. Install dependencies and build once, then use the last command whenever you restart the server.
+
+```powershell
+.\.venv\Scripts\python -m pip install -r requirements-web.txt
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python -m uvicorn webapp.main:app --host 127.0.0.1 --port 8000 --ws-max-size 8388616
+```
+
+After setup, run `./start-web.ps1` for the desktop server. Open [CruxVision](http://127.0.0.1:8000). Use one server worker because calibration maps live in memory. Rebuild after frontend edits. Stop the server with Ctrl+C.
+
+## Connect a phone
+
+Use a trusted private Wi-Fi network. The app has no login. Anyone who can reach the server can run inference. Find the PC's Wi-Fi IPv4 address with ipconfig. Replace the example address below with that address and run a second server on port 8001.
+
+```powershell
+$ip = "192.168.1.25"
+./start-web.ps1 -Address $ip -Port 8001
+```
+
+Open http://192.168.1.25:8001 on the phone using the actual address. The PC must stay awake and allow the phone's connection. Photo and video selection work over local HTTP. Live camera capture on a phone requires HTTPS with a certificate trusted by that phone. For HTTPS, use `./start-web.ps1 -Address gym-pc.local -Port 8443 -Certificate cert.pem -Key key.pem` with a resolvable hostname matching your certificate. [Browser camera requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#privacy_and_security)
+
+## Analyse an attempt
+
+1. Choose media, a sample or the live camera. For a clip, scrub to a clear wall frame. Select **Detect holds**.
+2. Choose a colour first. Tap holds to correct membership, mark starts and finishes, or add a missed hold by tapping opposite corners. Pinch to zoom on small targets. **Save route** downloads the selection as JSON.
+3. Select **Analyse clip** or **Track live**. Keep the camera aligned with the calibrated wall. Stop and recalibrate if the outlines drift.
+4. Replay the clip to inspect skeletons and estimated contacts. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
+
+Use a browser-supported format such as H.264 MP4. Sample buttons depend on the local ClimbInst validation image 650.jpg and the extracted The Way Up clip datasets/sample/p3/orange.mp4. Closing the page clears the browser attempt.
