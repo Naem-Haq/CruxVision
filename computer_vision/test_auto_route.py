@@ -1,4 +1,5 @@
 import unittest
+
 from .auto_route import RouteDetector
 
 
