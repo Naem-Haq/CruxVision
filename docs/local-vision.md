@@ -25,3 +25,31 @@ ClimbInst combines holds and volumes. Colour comes from HSV voting inside each p
 
 
 Tap any detected hold to toggle its inclusion. **Save route** downloads the selected IDs to pair with that wall.json. Changing the colour resets manual selections.
+
+## Track a recorded climb or camera
+
+Record one climber. Begin with a clear view of all relevant holds, including nearby off-route holds. Keep hands, feet and the whole route visible. Handheld is fine if framing stays aligned. Avoid zooming or following the climber with the camera. Keep the original video and use a separate output directory per attempt because repeated runs overwrite files.
+
+From the repository in PowerShell, replace the clip path below.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+$clip = "C:\Videos\climb.mp4"
+& $py -m computer_vision.track $clip --calibrate-only --output runs/wall1
+Start-Process .\runs\wall1\wall.html
+```
+
+Choose the colour first. In Route mode tap holds to correct membership. Switch to Start (cyan) or Finish (pink) and tap one or more holds. Tap again to remove a designation. Endpoints automatically join the route. Save route and use the downloaded file below. Regenerate older maps to enable endpoints. The tracker checks that the saved IDs belong to the same map.
+
+```powershell
+& $py -m computer_vision.track $clip --wall runs/wall1/wall.json --route "$HOME\Downloads\route.json" --output runs/attempt1
+& $py -m computer_vision.track 0 --output runs/live1
+```
+
+Camera index 0 opens a local OpenCV window. For live route checks, run the same two-stage calibration workflow with 0 in place of the clip and keep the camera aligned between runs. Without a route, the tracker estimates contacts across all holds and leaves compliance unset. Press P to suspend contacts if outlines drift. Realign before resuming or stop and recalibrate. Q or Escape exits. Use --headless for unattended video processing.
+
+YOLO11s Pose weights download on first use if absent. The tracker follows the largest initial person by centre proximity and can switch people after an occlusion. It projects wrists and ankles slightly toward hands and shoes, smooths positions, and checks polygon distance relative to torso size. Slow movement and sustained proximity establish contact. Release uses a wider distance and delay. Missing landmarks become unknown. Apparent contact and off-route flags need human review. Reaching a finish hold alone does not establish completion.
+
+Each run writes pose.jsonl (visible COCO joint indices and pixel positions), events.jsonl (timestamped limb state changes, endpoint and off-route flags) and summary.json. Recorded inputs also produce a silent overlay.mp4. Camera mode displays the overlay without recording raw footage. The browser handles route editing. Tracking currently runs locally in Python.
+
+Run `python -m unittest discover` and `node --test computer_vision/route.test.cjs` for regression checks. See [evaluation results and limitations](evaluation.md).

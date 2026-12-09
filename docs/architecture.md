@@ -1,6 +1,6 @@
 # CruxVision system architecture
 
-This is the proposed design. The local computer_vision package implements dataset conversion, segmentation training and image-based colour grouping. See the README for commands. The repository layout, interfaces, deployment, and performance targets below describe planned work.
+This is the proposed design. The local computer_vision package implements dataset conversion, segmentation training and image-based colour grouping, plus local pose tracking and experimental limb contact estimates. See the README for commands. The repository layout, interfaces, deployment, and performance targets below describe planned work.
 
 ## Architecture and delivery order
 
