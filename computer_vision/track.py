@@ -8,7 +8,16 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .contact import BONES, LIMBS, Limb, Pose, estimate, validate_route
+from .contact import (
+    BONES,
+    LIMBS,
+    Limb,
+    Pose,
+    WallMasks,
+    estimate,
+    route_wall,
+    validate_route,
+)
 from .wall import detect, export
 
 
@@ -33,6 +42,10 @@ def draw(frame, joints, states, masks, contacts, route, starts, ends, paused):
         elif route is not None and i not in route:
             continue
         cv2.polylines(frame, [poly], True, colour, 3 if i in active else 1)
+        if i in active:
+            anchor = tuple(poly[0])
+            cv2.putText(frame, str(i), anchor, 0, 0.45, (0, 0, 0), 3)
+            cv2.putText(frame, str(i), anchor, 0, 0.45, colour, 1)
     for a, b in BONES:
         if a in joints and b in joints:
             cv2.line(
@@ -77,10 +90,40 @@ def main():
     p.add_argument("--headless", action="store_true")
     p.add_argument("--limit", type=int)
     p.add_argument("--size", type=int, default=1600, help="Wall calibration resolution")
+    p.add_argument(
+        "--reference-frame",
+        type=int,
+        default=0,
+        help="Use a clear video frame for calibration, then analyse from frame zero",
+    )
+    p.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace an earlier run in the output folder",
+    )
     args = p.parse_args()
+    if args.calibrate_only and (args.wall or args.route):
+        p.error("Calibration creates a new map. Omit --wall and --route.")
     if args.route and not args.wall:
         p.error("--route requires its matching --wall")
     live = args.source.isdecimal()
+    if args.reference_frame < 0 or (args.reference_frame and (live or args.wall)):
+        p.error("--reference-frame needs a video without --wall")
+    if args.limit is not None and args.limit < 1:
+        p.error("--limit must be positive")
+    outputs = [] if args.wall else ["wall.json", "wall.html"]
+    if not args.calibrate_only:
+        outputs += [
+            "events.jsonl",
+            "pose.jsonl",
+            "summary.json",
+            "overlay.mp4",
+            "used-route.json",
+        ]
+    if not args.overwrite and any((args.output / name).exists() for name in outputs):
+        p.error(
+            "This output already contains an analysis. Choose another --output or use --overwrite."
+        )
     cap = cv2.VideoCapture(int(args.source) if live else args.source)
     writer = None
     try:
@@ -93,16 +136,36 @@ def main():
         if args.wall:
             wall = load(args.wall)
         else:
-            export(frame, detect(frame, device=args.device, size=args.size), out)
+            reference = frame
+            if args.reference_frame:
+                other = cv2.VideoCapture(args.source)
+                try:
+                    if args.reference_frame >= other.get(
+                        cv2.CAP_PROP_FRAME_COUNT
+                    ) or not other.set(cv2.CAP_PROP_POS_FRAMES, args.reference_frame):
+                        p.error("Cannot seek to reference frame")
+                    read, reference = other.read()
+                    if not read:
+                        p.error("Cannot read reference frame")
+                finally:
+                    other.release()
+            export(
+                reference, detect(reference, device=args.device, size=args.size), out
+            )
             wall = load(out / "wall.json")
         if args.calibrate_only:
             return
         if (w, h) != (wall["width"], wall["height"]):
             p.error("Wall dimensions differ. Calibrate from this source.")
-        route, starts, ends = validate_route(
-            wall, load(args.route) if args.route else None
-        )
+        selection = load(args.route) if args.route else None
+        try:
+            wall = route_wall(wall, selection)
+            route, starts, ends = validate_route(wall, selection)
+        except (ValueError, TypeError) as exc:
+            p.error(str(exc))
+        (out / "used-route.json").write_text(json.dumps(selection, indent=2))
         masks = {item["id"]: np.int32(item["polygon"]) for item in wall["holds"]}
+        masks = WallMasks(masks)
         if not masks:
             p.error("No holds detected. Recalibrate with a clearer frame.")
         pose = Pose(args.pose, args.device)
@@ -115,6 +178,9 @@ def main():
                 raise RuntimeError("Cannot create overlay.mp4")
         states = {name: Limb() for name in LIMBS}
         previous = {}
+        used = set()
+        flagged = set()
+        endpoint_times = {"start": None, "finish": None}
         paused = False
         n = visible = 0
         if not args.headless:
@@ -161,6 +227,13 @@ def main():
                         if i in ends
                         else None,
                     }
+                    if i is not None:
+                        used.add(i)
+                        if event["off_route"]:
+                            flagged.add(i)
+                        role = event["endpoint"]
+                        if role and "hand" in name and endpoint_times[role] is None:
+                            endpoint_times[role] = event["seconds"]
                     events.write(json.dumps(event) + "\n")
                     events.flush()
                 draw(
@@ -194,6 +267,10 @@ def main():
                 ok, frame = cap.read()
         summary = {
             "frames": n,
+            "analysed_seconds": round(time.monotonic() - start if live else n / fps, 3),
+            "estimated_hold_ids": sorted(used),
+            "possible_off_route_ids": sorted(flagged) if route is not None else None,
+            "first_hand_contact_seconds": endpoint_times,
             "frames_with_pose": visible,
             "processing_fps": round(n / (time.monotonic() - start), 2),
             "wall_id": wall.get("wall_id"),
