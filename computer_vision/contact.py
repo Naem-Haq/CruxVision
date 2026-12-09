@@ -30,10 +30,10 @@ BONES = [
 
 
 class Pose:
-    def __init__(self, weights, device):
+    def __init__(self, weights, device, model=None):
         from ultralytics import YOLO
 
-        self.model = YOLO(weights)
+        self.model = model if model is not None else YOLO(weights)
         self.device = device
         self.center = None
         self.last = -1

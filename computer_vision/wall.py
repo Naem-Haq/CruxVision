@@ -92,13 +92,18 @@ p{{margin:8px}}#hint{{color:#b8cad5}}svg{{height:72vh;margin:0}}
 
 
 def detect(
-    image, weights="runs/holds/weights/best.pt", conf=0.3, device=None, size=800
+    image,
+    weights="runs/holds/weights/best.pt",
+    conf=0.3,
+    device=None,
+    size=800,
+    model=None,
 ):
     from ultralytics import YOLO
 
-    result = YOLO(weights).predict(
-        image, imgsz=size, conf=conf, device=device, max_det=500
-    )[0]
+    if model is None:
+        model = YOLO(weights)
+    result = model.predict(image, imgsz=size, conf=conf, device=device, max_det=500)[0]
     holds = []
     if result.masks is not None:
         for points, score in zip(
