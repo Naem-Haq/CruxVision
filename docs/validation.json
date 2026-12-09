@@ -1,0 +1,32 @@
+{
+  "baseline": {
+    "weights": "yolo11s-seg.pt",
+    "metrics": {
+      "metrics/precision(B)": 0.4997862073178181,
+      "metrics/recall(B)": 0.573531473433338,
+      "metrics/mAP50(B)": 0.4030779739511025,
+      "metrics/mAP50-95(B)": 0.303248187300225,
+      "metrics/precision(M)": 0.49288375786451655,
+      "metrics/recall(M)": 0.5656105425487172,
+      "metrics/mAP50(M)": 0.39774830553786955,
+      "metrics/mAP50-95(M)": 0.25980486594122915,
+      "fitness": 0.5630530532414542
+    },
+    "inference_ms": 5.390532758619413
+  },
+  "trained": {
+    "weights": "runs/holds/weights/best.pt",
+    "metrics": {
+      "metrics/precision(B)": 0.9390660998505898,
+      "metrics/recall(B)": 0.9031112337247539,
+      "metrics/mAP50(B)": 0.9519754150210036,
+      "metrics/mAP50-95(B)": 0.8112677308833357,
+      "metrics/precision(M)": 0.9087357134849311,
+      "metrics/recall(M)": 0.8537081172017384,
+      "metrics/mAP50(M)": 0.9088135070160841,
+      "metrics/mAP50-95(M)": 0.5765705068139712,
+      "fitness": 1.3878382376973069
+    },
+    "inference_ms": 4.505402413791013
+  }
+}
