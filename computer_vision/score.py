@@ -3,12 +3,13 @@
 import argparse
 import csv
 import json
+import re
 import zipfile
 from pathlib import Path
 
 import numpy as np
 
-from .contact import LIMBS
+from .contact import LIMBS, route_wall, validate_route
 
 
 def match(holds, truth):
@@ -47,6 +48,66 @@ def score(pred, truth):
     }
 
 
+def annotations(rows, frames, count):
+    truth = np.full((4, frames), -1)
+    for row in rows:
+        if not row or not any(row):
+            continue
+        label = re.fullmatch(
+            r"([lr][hf])\s*(\d+|w|\(wrong hold\))", row[0].strip().lower()
+        )
+        if not label:
+            raise ValueError(f"Unknown limb annotation {row[0]!r}")
+        limb, target = label.groups()
+        start, end = map(int, row[1:3])
+        value = int(target) if target.isdigit() else -2
+        if value >= count or start < 0 or end < start:
+            raise ValueError(f"Invalid annotation {row[:3]}")
+        truth[["lh", "rh", "lf", "rf"].index(limb), start : end + 1] = value
+    return truth
+
+
+def evaluate(clip, wall_path, attempt, archive):
+    wall = json.loads(wall_path.read_text())
+    saved = attempt / "used-route.json"
+    if saved.exists():
+        selection = json.loads(saved.read_text())
+        wall = route_wall(wall, selection)
+        validate_route(wall, selection)
+    summary = json.loads((attempt / "summary.json").read_text())
+    if summary["wall_id"] != wall["wall_id"]:
+        raise ValueError("Wall and attempt differ")
+    with zipfile.ZipFile(archive) as z:
+        boxes = json.loads(z.read(clip + "_routeAnnotation.json"))["holds"]
+        rows = list(
+            csv.reader(z.read(clip + "_holdUsage.csv").decode("utf-8-sig").splitlines())
+        )[1:]
+    truth = annotations(rows, summary["frames"], len(boxes))
+    pred = np.full_like(truth, -1)
+    mapping = match(wall["holds"], boxes)
+    names = list(LIMBS)
+    current = [-1] * 4
+    cursor = 0
+    for line in (attempt / "events.jsonl").read_text().splitlines():
+        e = json.loads(line)
+        frame = e["frame"]
+        if not cursor <= frame < summary["frames"]:
+            raise ValueError("Contact event outside ordered timeline")
+        pred[:, cursor:frame] = np.asarray(current)[:, None]
+        cursor = frame
+        current[names.index(e["limb"])] = (
+            mapping.get(e["hold_id"], -3) if e["hold_id"] is not None else -1
+        )
+    pred[:, cursor:] = np.asarray(current)[:, None]
+    return {
+        "clip": clip,
+        "matched_boxes": len(mapping),
+        "reference_boxes": len(boxes),
+        "overall": score(pred, truth),
+        "limbs": {n: score(pred[i], truth[i]) for i, n in enumerate(names)},
+    }
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("clip", help="Archive prefix, e.g. p3/orange")
@@ -54,40 +115,7 @@ def main():
     p.add_argument("attempt", type=Path)
     p.add_argument("--archive", default="datasets/TheWayUp/dataset.zip")
     args = p.parse_args()
-    wall = json.loads(args.wall.read_text())
-    summary = json.loads((args.attempt / "summary.json").read_text())
-    if summary["wall_id"] != wall["wall_id"]:
-        p.error("Wall and attempt differ")
-    with zipfile.ZipFile(args.archive) as z:
-        boxes = json.loads(z.read(args.clip + "_routeAnnotation.json"))["holds"]
-        rows = list(
-            csv.reader(
-                z.read(args.clip + "_holdUsage.csv").decode("utf-8-sig").splitlines()
-            )
-        )[1:]
-    mapping = match(wall["holds"], boxes)
-    names = list(LIMBS)
-    truth = np.full((4, summary["frames"]), -1)
-    pred = truth.copy()
-    for row in rows:
-        limb, target = row[0].lower().split()
-        i = ["lh", "rh", "lf", "rf"].index(limb)
-        truth[i, int(row[1]) : int(row[2]) + 1] = (
-            int(target) if target.isdigit() else -2
-        )
-    for line in (args.attempt / "events.jsonl").read_text().splitlines():
-        e = json.loads(line)
-        # An unmatched detection still counts as a prediction.
-        pred[names.index(e["limb"]), e["frame"] :] = (
-            mapping.get(e["hold_id"], -3) if e["hold_id"] is not None else -1
-        )
-    report = {
-        "clip": args.clip,
-        "matched_boxes": len(mapping),
-        "reference_boxes": len(boxes),
-        "overall": score(pred, truth),
-        "limbs": {n: score(pred[i], truth[i]) for i, n in enumerate(names)},
-    }
+    report = evaluate(args.clip, args.wall, args.attempt, args.archive)
     result = json.dumps(report, indent=2)
     (args.attempt / "contacts-score.json").write_text(result)
     print(result)
