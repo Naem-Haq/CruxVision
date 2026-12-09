@@ -38,27 +38,70 @@ class Pose:
         self.center = None
         self.last = -1
 
+        self.span = None
+
     def read(self, frame, time):
-        result = self.model.predict(
-            frame, imgsz=800, device=self.device, verbose=False, conf=0.3
-        )[0]
-        if result.keypoints is None or not len(result.boxes):
-            return {}
-        boxes = result.boxes.xywh.cpu().numpy()
-        if self.center is None or time - self.last > 0.5:
-            i = np.argmax(boxes[:, 2] * boxes[:, 3])
-        else:
-            distances = np.linalg.norm(boxes[:, :2] - self.center, axis=1)
-            i = np.argmin(distances)
-            if distances[i] > 0.25 * max(frame.shape[:2]):
-                return {}
-        self.center = boxes[i, :2]
-        self.last = time
-        return {
-            j: np.array([x, y], float)
-            for j, (x, y, c) in enumerate(result.keypoints.data[i].cpu().tolist())
-            if c >= 0.4
-        }
+        # Use the previous body box to preserve joint detail on wide wall shots.
+        h, w = frame.shape[:2]
+        recent = self.center is not None and 0 <= time - self.last <= 0.5
+        windows = []
+        if recent:
+            margin = max(112, self.span * 0.83)
+            x, y = np.maximum(0, self.center - margin).astype(int)
+            right, bottom = np.minimum([w, h], self.center + margin).astype(int)
+            windows.append((x, y, right, bottom))
+        windows.append((0, 0, w, h))
+        for x, y, right, bottom in dict.fromkeys(windows):
+            result = self.model.predict(
+                frame[y:bottom, x:right],
+                imgsz=640 if (right - x, bottom - y) != (w, h) else 800,
+                device=self.device,
+                verbose=False,
+                conf=0.3,
+            )[0]
+            if result.keypoints is None or not len(result.boxes):
+                continue
+            boxes = result.boxes.xywh.cpu().numpy().copy()
+            boxes[:, :2] += [x, y]
+            if recent:
+                distances = np.linalg.norm(boxes[:, :2] - self.center, axis=1)
+                i = np.argmin(distances)
+                if distances[i] > max(70, self.span * 0.65):
+                    continue
+            else:
+                i = np.argmax(boxes[:, 2] * boxes[:, 3])
+            self.center = boxes[i, :2]
+            size = max(boxes[i, 2:])
+            self.span = max(size, self.span * 0.95) if recent else size
+            self.last = time
+            return {
+                j: np.array([px + x, py + y], float)
+                for j, (px, py, c) in enumerate(result.keypoints.data[i].cpu().tolist())
+                if c >= 0.35
+            }
+        return {}
+
+
+class WallMasks(dict):
+    """Prune distant polygons before computing exact signed distances."""
+
+    def __init__(self, masks):
+        super().__init__(masks)
+        self.ids = list(self)
+        self.bounds = np.array(
+            [cv2.boundingRect(poly) for poly in self.values()]
+        ).reshape(-1, 4)
+
+    def nearby(self, point, radius):
+        x, y, w, h = self.bounds.T
+        px, py = point
+        keep = (
+            (x <= px + radius)
+            & (y <= py + radius)
+            & (x + w >= px - radius)
+            & (y + h >= py - radius)
+        )
+        return ((self.ids[k], self[self.ids[k]]) for k in np.flatnonzero(keep))
 
 
 @dataclass
@@ -83,9 +126,14 @@ class Limb:
         )
         speed = 0 if previous is None else np.linalg.norm(self.point - previous) / dt
         self.last = t
+        nearby = (
+            masks.nearby(self.point, 1.4 * radius)
+            if isinstance(masks, WallMasks)
+            else masks.items()
+        )
         distances = {
             i: -cv2.pointPolygonTest(poly, tuple(map(float, self.point)), True)
-            for i, poly in masks.items()
+            for i, poly in nearby
         }
         nearest = min(distances, key=distances.get, default=None)
         candidate = (
@@ -95,7 +143,7 @@ class Limb:
         )
         if (
             self.hold is not None
-            and distances[self.hold] <= radius * 1.35
+            and distances.get(self.hold, float("inf")) <= radius * 1.35
             and distances[self.hold] <= distances.get(nearest, 0) + radius * 0.35
         ):
             candidate = self.hold
@@ -113,22 +161,69 @@ def estimate(states, t, joints, masks, height):
         if a in joints and b in joints
     ]
     torso = float(np.median(lengths)) if lengths else height * 0.09
-    radius = max(4, torso * 0.24)
+    radius = max(4, torso * 0.15)
     contacts = {}
-    for name, (tip, base) in LIMBS.items():
+    for name, (tip, _) in LIMBS.items():
         point = joints.get(tip)
-        if point is not None and base in joints:
-            # Extrapolate slightly beyond wrists and ankles toward fingers and shoes.
-            point = point + (point - joints[base]) * (0.28 if "hand" in name else 0.12)
+        # Wrist positions are more stable than extrapolating along a bent forearm.
+        # Estimate the shoe below the ankle even when the knee points sideways.
+        if point is not None and "foot" in name:
+            point = point + np.array([0, torso * 0.30])
         contacts[name] = states[name].update(t, point, radius, masks)
     return contacts
 
 
+def route_wall(wall, route):
+    """Apply user-drawn rectangles to a copy, keeping the detector map immutable."""
+    if route is None:
+        return wall
+    if not isinstance(route, dict) or not isinstance(route.get("manual", []), list):
+        raise TypeError("Invalid route file")
+    holds = list(wall["holds"])
+    used = {h["id"] for h in holds}
+    for item in route.get("manual", []):
+        if not isinstance(item, dict):
+            raise TypeError("Invalid manual hold")
+        i = item.get("id")
+        points = item.get("polygon")
+        if type(i) is not int or i < 1 or i in used:
+            raise ValueError("Duplicate or invalid manual hold ID")
+        if (
+            not isinstance(points, list)
+            or len(points) != 4
+            or not all(
+                isinstance(v, list)
+                and len(v) == 2
+                and all(type(n) is int for n in v)
+                and 0 <= v[0] < wall["width"]
+                and 0 <= v[1] < wall["height"]
+                for v in points
+            )
+        ):
+            raise ValueError("Manual hold outside wall")
+        (x, y), _, (a, b), _ = points
+        if x == a or y == b or points != [[x, y], [a, y], [a, b], [x, b]]:
+            raise ValueError("Expected a nonempty manual rectangle")
+        holds.append(
+            {"id": i, "polygon": points, "colour": "manual", "confidence": None}
+        )
+        used.add(i)
+    return {**wall, "holds": holds}
+
+
 def validate_route(wall, route):
-    if not route:
+    if route is None:
         return None, set(), set()
     if not wall.get("wall_id") or route.get("wall_id") != wall["wall_id"]:
         raise ValueError("Select the route from this wall's HTML map")
+    for key in ("hold_ids", "start_ids", "finish_ids"):
+        values = route.get(key, [])
+        if (
+            not isinstance(values, list)
+            or not all(type(v) is int for v in values)
+            or len(set(values)) != len(values)
+        ):
+            raise ValueError("Expected unique integer hold IDs")
     ids, start, end = (
         set(route.get(k, [])) for k in ("hold_ids", "start_ids", "finish_ids")
     )
