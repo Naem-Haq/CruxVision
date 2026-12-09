@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .climb import Climb
 from .contact import (
     BONES,
     LIMBS,
@@ -177,6 +178,7 @@ def main():
             if not writer.isOpened():
                 raise RuntimeError("Cannot create overlay.mp4")
         states = {name: Limb() for name in LIMBS}
+        climb = Climb(starts, ends)
         previous = {}
         used = set()
         flagged = set()
@@ -208,6 +210,7 @@ def main():
                 )
                 visible += bool(joints)
                 contacts = estimate(states, t, {} if paused else joints, masks, h)
+                climb.update(t, contacts, route)
                 for name, (status, i) in contacts.items():
                     if previous.get(name) == (status, i):
                         continue
@@ -239,6 +242,13 @@ def main():
                 draw(
                     frame, joints, states, masks, contacts, route, starts, ends, paused
                 )
+                stats = climb.summary()
+                duration = stats["duration"]
+                label = stats["status"] + (
+                    f"  {duration:.1f}s" if duration is not None else ""
+                )
+                cv2.putText(frame, label, (10, h - 48), 0, 0.62, (0, 0, 0), 4)
+                cv2.putText(frame, label, (10, h - 48), 0, 0.62, (190, 255, 140), 1)
                 if writer is not None:
                     writer.write(frame)
                 n += 1
@@ -266,6 +276,7 @@ def main():
                     break
                 ok, frame = cap.read()
         summary = {
+            "climb": climb.summary(),
             "frames": n,
             "analysed_seconds": round(time.monotonic() - start if live else n / fps, 3),
             "estimated_hold_ids": sorted(used),
