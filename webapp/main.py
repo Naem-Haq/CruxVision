@@ -1,0 +1,201 @@
+"""Same-origin browser application for the local CruxVision models."""
+
+import hashlib
+import json
+import os
+from collections import OrderedDict
+from functools import lru_cache
+from threading import Lock
+from time import perf_counter
+
+import cv2
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from computer_vision.contact import (
+    LIMBS,
+    Limb,
+    Pose,
+    WallMasks,
+    estimate,
+    route_wall,
+    validate_route,
+)
+from computer_vision.prepare import ROOT
+from computer_vision.wall import detect
+
+app = FastAPI(title="CruxVision")
+allowed_hosts = os.getenv("CRUX_HOSTS", "localhost,127.0.0.1").split(",")
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+MAX_FRAME = 8 * 1024 * 1024
+model_lock = Lock()
+walls = OrderedDict()
+
+
+def decode(data):
+    if not data or len(data) > MAX_FRAME:
+        raise ValueError("Frame must be under 8 MB.")
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if image is None or max(image.shape[:2]) > 4096:
+        raise ValueError("Use a readable image up to 4096 pixels per side.")
+    return image
+
+
+@lru_cache(maxsize=1)
+def segmenter():
+    from ultralytics import YOLO
+
+    weights = ROOT / "runs/holds/weights/best.pt"
+    if not weights.is_file():
+        raise FileNotFoundError(
+            "Set up the trained hold checkpoint in runs/holds/weights/best.pt."
+        )
+    return YOLO(str(weights))
+
+
+@lru_cache(maxsize=1)
+def pose_model():
+    from ultralytics import YOLO
+
+    return YOLO(str(ROOT / "yolo11s-pose.pt"))
+
+
+def calibrate(data):
+    image = decode(data)
+    with model_lock:
+        holds = detect(image, size=1600, model=segmenter())
+    height, width = image.shape[:2]
+    wall_id = hashlib.sha256(data + json.dumps(holds).encode()).hexdigest()
+    wall = {"wall_id": wall_id, "width": width, "height": height, "holds": holds}
+    return wall
+
+
+@app.get("/api/health")
+def health():
+    return {"ready": (ROOT / "runs/holds/weights/best.pt").is_file()}
+
+
+@app.get("/api/sample/{kind}")
+def sample(kind: str):
+    samples = {
+        "photo": ("datasets/ClimbInst/validation/images/650.jpg", "image/jpeg"),
+        "video": ("datasets/sample/p3/orange.mp4", "video/mp4"),
+    }
+    entry = samples.get(kind)
+    if entry is None or not (ROOT / entry[0]).is_file():
+        raise HTTPException(404, "Sample media is unavailable.")
+    return FileResponse(ROOT / entry[0], media_type=entry[1])
+
+
+@app.post("/api/wall")
+async def wall(request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > MAX_FRAME:
+            raise HTTPException(413, "Frame must be under 8 MB.")
+    try:
+        # Store wall metadata on the event loop after inference completes.
+        result = await run_in_threadpool(calibrate, bytes(data))
+        walls[result["wall_id"]] = result
+        walls.move_to_end(result["wall_id"])
+        if len(walls) > 24:
+            walls.popitem(last=False)
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+class Attempt:
+    def __init__(self, wall_map, selection):
+        self.wall = route_wall(wall_map, selection)
+        self.ids, self.starts, self.finishes = validate_route(self.wall, selection)
+        self.masks = WallMasks(
+            {h["id"]: np.int32(h["polygon"]) for h in self.wall["holds"]}
+        )
+        self.states = {name: Limb() for name in LIMBS}
+        with model_lock:
+            self.pose = Pose(None, None, model=pose_model())
+        self.last = -1
+        self.used = set()
+        self.off = set()
+        self.endpoints = {"start": None, "finish": None}
+
+    def frame(self, data, t):
+        start = perf_counter()
+        if not np.isfinite(t) or t <= self.last:
+            raise ValueError(
+                "Timestamps must increase. Start a new analysis after seeking."
+            )
+        image = decode(data)
+        h, w = image.shape[:2]
+        if (w, h) != (self.wall["width"], self.wall["height"]):
+            raise ValueError("Frame dimensions changed. Calibrate again.")
+        with model_lock:
+            joints = self.pose.read(image, t)
+        self.last = t
+        contacts = estimate(self.states, t, joints, self.masks, h)
+        for limb, (_, hold) in contacts.items():
+            if hold is None:
+                continue
+            self.used.add(hold)
+            if self.ids is not None and hold not in self.ids:
+                self.off.add(hold)
+            if "hand" in limb:
+                for key, ids in (("start", self.starts), ("finish", self.finishes)):
+                    if hold in ids and self.endpoints[key] is None:
+                        self.endpoints[key] = t
+        return {
+            "joints": {i: v.tolist() for i, v in joints.items()},
+            "contacts": contacts,
+            "used": len(self.used),
+            "off": sorted(self.off),
+            "endpoints": self.endpoints,
+            "milliseconds": round((perf_counter() - start) * 1000),
+            "seconds": t,
+        }
+
+
+@app.websocket("/api/track")
+async def track(socket: WebSocket):
+    host = socket.headers.get("host")
+    if (
+        host is None
+        or host.split(":")[0] not in allowed_hosts
+        or socket.headers.get("origin") not in {f"http://{host}", f"https://{host}"}
+    ):
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    try:
+        config = await socket.receive_json()
+        if not isinstance(config, dict):
+            raise TypeError("Invalid tracking configuration.")
+        wall_map = walls.get(config["wall_id"])
+        if wall_map is None:
+            raise ValueError("Wall calibration expired. Calibrate again.")
+        attempt = await run_in_threadpool(Attempt, wall_map, config.get("route"))
+        await socket.send_json({"ready": True})
+        while True:
+            packet = await socket.receive_bytes()
+            if len(packet) < 9 or len(packet) > MAX_FRAME + 8:
+                raise ValueError("Invalid tracking frame.")
+            t = float(np.frombuffer(packet[:8], dtype="<f8")[0])
+            result = await run_in_threadpool(attempt.frame, packet[8:], t)
+            await socket.send_json(result)
+    except WebSocketDisconnect:
+        pass
+    except (ValueError, KeyError, TypeError) as exc:
+        await socket.send_json({"error": str(exc)})
+        await socket.close(code=1008)
+
+
+dist = ROOT / "frontend/dist"
+if dist.is_dir():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
