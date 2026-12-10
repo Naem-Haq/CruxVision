@@ -32,18 +32,20 @@ Open http://192.168.1.25:8001 on the phone using the actual address. The PC must
 
 ## Analyse an attempt
 
+The progress screen shows analysed video time and estimated waiting time. Playback starts at normal speed when processing finishes. Tap Play if your browser requires it. Select **Review while processing** to scrub early. The skeleton interpolates between nearby observations during playback. Overlays appear for frames that have been analysed. Uploaded videos are sampled at 10 frames per second of footage. The processing rate shows how many samples the app completes per second of elapsed time.
+
 1. Choose media, a sample or the live camera. For a clip, scrub to a clear wall frame. Select **Detect holds**.
 2. Choose a colour first. Tap holds to correct membership, mark starts and finishes, or add a missed hold by tapping opposite corners. Pinch to zoom on small targets. **Save route** downloads the selection as JSON.
-3. Select **Analyse clip** or **Track live**. Handheld tracking runs automatically. Pan slowly and keep enough of the original wall visible. The app matches wall features against the calibration frame and projects the same hold outlines into each frame. It hides outlines and suspends contact estimates when the match is unreliable, then retries automatically. Missing contacts can split placements. New holds outside the calibration image need a new calibration. Large viewpoint changes, protruding volumes, repetitive walls and motion blur can cause errors because the projection assumes one wall plane. Check the overlays during replay.
+3. Select **Analyse clip** or **Track live**. Handheld tracking runs automatically. Pan slowly and keep enough of the original wall visible. The app matches wall features against the calibration frame and projects the same hold outlines into each frame. It hides outlines and suspends contact estimates when the match is unreliable, then retries automatically. Missing contacts can split placements. In automatic mode the app periodically scans newly visible areas and adds holds to the current attempt while the original wall still aligns. Manual selection uses the original map. Large viewpoint changes, protruding volumes, repetitive walls and motion blur can cause errors because the projection assumes one wall plane. Check the overlays during replay.
 4. Replay the clip to inspect skeletons and estimated contacts. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
 
 Use a browser-supported format such as H.264 MP4. Sample buttons depend on the local ClimbInst validation image 650.jpg and the extracted The Way Up clip datasets/sample/p3/orange.mp4. Closing the page clears the browser attempt.
 
 ## Automatic route colour
 
-Video and camera analysis start with **Detect route from hand contacts** enabled. Keep the start of the attempt in view. A hand contact must persist for 0.65 seconds after contact filtering. The first identifiable placement suggests a colour. Two matching colours among the next three distinct hand holds confirm it. Both hands sharing one hold count once. Feet, unknown colours and manually drawn rectangles do not vote.
+Video and camera analysis start with **Detect route from hand contacts** enabled. Keep the start of the attempt in view. A raised hand contact must persist for 0.65 seconds after contact filtering. The first identifiable placement suggests a colour. Two matching colours among the next three distinct hand holds confirm it. Both hands sharing one hold count once. Feet, unknown colours and manually drawn rectangles do not vote.
 
-Mixed evidence keeps the route pending. Three consecutive distinct hand holds of one colour can resolve the conflict. After confirmation the colour stays fixed and possible off-route contacts are flagged from that point onward. Earlier contacts remain unflagged. Unknown and manual holds are excluded from automatic compliance checks.
+Mixed evidence keeps the route pending. Three consecutive distinct hand holds of one colour can resolve the conflict. A strict majority with at least four distinct holds and a lead of two can also resolve mixed evidence. After confirmation the colour stays fixed and possible off-route contacts are flagged from that point onward. Earlier contacts remain unflagged. Unknown and manual holds are excluded from automatic compliance checks.
 
 For adjacent routes sharing a colour, edit the wall map and select the intended holds manually. Editing switches to manual mode. Stop and rerun analysis to apply a correction.
 
