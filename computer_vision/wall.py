@@ -30,10 +30,47 @@ def classify(image, polygon):
     if len(pixels) < 5:
         return "unknown"
     hue, s, v = pixels.T
+    # Chalk desaturates coloured holds. Require a consistent green excess
+    # across interior pixels so isolated wall pixels cannot decide the colour.
+    b, g, r = (
+        image[y : y + h, x : x + w][(inner if inner.any() else mask) > 0]
+        .astype(float)
+        .T
+    )
+    green = g - np.maximum(b, r)
+    if (
+        np.median(green) >= 4
+        and np.mean((green >= 3) & (hue >= 36) & (hue <= 82)) >= 0.55
+    ):
+        return "green"
+    # On a warm-lit wall the red channel can approach green even on a
+    # chalky green hold. Check the green excess over both other channels.
+    excess = g - (r + b) / 2
+    if np.median(s) < 70 and np.median(v) >= 75 and np.median(g - b) >= 6:
+        # Estimate a warm cast only from a reasonably neutral surrounding
+        # surface. A painted green panel is an unreliable white reference.
+        margin = max(4, min(w, h) // 2)
+        left, top = max(0, x - margin), max(0, y - margin)
+        patch = image[top : y + h + margin, left : x + w + margin]
+        outside = np.ones(patch.shape[:2], bool)
+        outside[y - top : y - top + h, x - left : x - left + w] = False
+        cast = 0.0
+        if outside.any():
+            background = np.median(patch[outside], axis=0)
+            if np.ptp(background) < 30 and background.min() > 90:
+                cast = np.clip(background[2] - background[1], 0, 10)
+        if (
+            np.median(excess) + cast / 2 >= 4
+            and np.percentile(excess, 75) + cast / 2 >= 6
+            and np.median(g - r) + cast >= -4
+        ):
+            return "green"
     vivid = (s >= 65) & (v >= 45)
     if vivid.mean() < 0.25:
         light = np.median(v)
-        return "black" if light < 70 else "white" if light > 185 else "grey"
+        return (
+            "black" if np.percentile(v, 75) < 52 else "white" if light > 185 else "grey"
+        )
     votes = np.bincount(np.searchsorted(EDGES, hue[vivid], side="right") % 8)
     return NAMES[votes.argmax()] if votes.max() >= 0.45 * votes.sum() else "unknown"
 

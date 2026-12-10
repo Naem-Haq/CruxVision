@@ -16,6 +16,7 @@ class RouteDetector:
         self.ambiguous = False
         self.last = None
         self.streak = []
+        self.support = {}
 
     def update(self, contacts, seconds):
         if self.confirmed:
@@ -33,6 +34,18 @@ class RouteDetector:
         if not fresh:
             return
         self.seen.update(fresh)
+        for hold in fresh:
+            colour = self.colours[hold]
+            self.support[colour] = self.support.get(colour, 0) + 1
+        ranked = sorted(self.support.items(), key=lambda item: item[1], reverse=True)
+        leader, count = ranked[0]
+        runner_up = ranked[1][1] if len(ranked) > 1 else 0
+        # Recover from a noisy start even when an occasional wrong hold
+        # interrupts the streak. Require a clear lead among distinct holds.
+        if count >= 4 and count - runner_up >= 2 and count * 2 > len(self.seen):
+            self.confirmed = leader
+            self.ambiguous = True
+            return
         colours = {self.colours[h] for h in fresh}
         # After conflicting evidence, require a fresh run of three distinct
         # same-colour holds. Mixed simultaneous placements break that run.
