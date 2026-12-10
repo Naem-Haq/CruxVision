@@ -102,15 +102,18 @@ class RegressionTests(unittest.TestCase):
             )
             boxes.__len__ = Mock(return_value=1)
             points = Mock()
-            points.cpu.return_value.tolist.return_value = [[x, y, 0.9], [0, 0, 0.1]]
-            return SimpleNamespace(
-                boxes=boxes, keypoints=SimpleNamespace(data=[points])
-            )
+            landmarks = [[0, 0, 0.1] for _ in range(17)]
+            landmarks[0] = [x, y, 0.9]
+            landmarks[5] = [x, y - 20, 0.9]
+            landmarks[11] = [x, y + 20, 0.9]
+            points.cpu.return_value.tolist.return_value = [landmarks]
+            return SimpleNamespace(boxes=boxes, keypoints=SimpleNamespace(data=points))
 
         pose = Pose.__new__(Pose)
         pose.model = Mock()
         pose.device = None
         pose.center = np.array([300.0, 300.0])
+        pose.torso = (pose.center, 40)
         pose.span = 100
         pose.last = 0
         pose.model.predict.side_effect = [
@@ -120,7 +123,7 @@ class RegressionTests(unittest.TestCase):
         ]
         image = np.zeros((600, 600, 3), np.uint8)
         first = pose.read(image, 0.04)
-        self.assertEqual(list(first), [0])
+        self.assertEqual(list(first), [0, 5, 11])
         np.testing.assert_equal(first[0], [300, 300])
         np.testing.assert_equal(pose.read(image, 0.08)[0], [302, 299])
         self.assertEqual(pose.model.predict.call_args.args[0].shape, image.shape)

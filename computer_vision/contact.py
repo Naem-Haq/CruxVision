@@ -29,6 +29,35 @@ BONES = [
 ]
 
 
+def torso_geometry(joints):
+    shoulders = [joints[k] for k in (5, 6) if k in joints]
+    hips = [joints[k] for k in (11, 12) if k in joints]
+    if not shoulders or not hips:
+        return None
+    shoulder, hip = np.mean(shoulders, axis=0), np.mean(hips, axis=0)
+    return (shoulder + hip) / 2, max(8.0, np.linalg.norm(shoulder - hip))
+
+
+def raised_hand(joints, wrist):
+    geometry = torso_geometry(joints)
+    return (
+        geometry is not None
+        and wrist in joints
+        and joints[wrist][1] < geometry[0][1] - 0.12 * geometry[1]
+    )
+
+
+def identity_cost(previous, current, elapsed):
+    """Reject abrupt changes in torso size, including cropped foreground people."""
+    center, scale = previous
+    point, size = current
+    ratio = size / scale
+    distance = np.linalg.norm(point - center) / scale
+    if not 0.51 <= ratio <= 1.85 or distance > min(4, 0.95 + 3 * elapsed):
+        return np.inf
+    return distance + 2 * abs(np.log(ratio))
+
+
 class Pose:
     def __init__(self, weights, device, model=None):
         from ultralytics import YOLO
@@ -39,18 +68,24 @@ class Pose:
         self.last = -1
 
         self.span = None
+        self.torso = None
 
     def read(self, frame, time):
         # Use the previous body box to preserve joint detail on wide wall shots.
         h, w = frame.shape[:2]
         recent = self.center is not None and 0 <= time - self.last <= 0.5
         windows = []
-        if recent:
-            margin = max(112, self.span * 0.83)
+        if self.center is not None and 0 <= time - self.last <= 4:
+            # A distant climber can disappear in the full-frame detector.
+            # Keep searching around the last reliable torso after a missed crop.
+            margin = max(112, self.span * (0.83 if recent else 1.25))
             x, y = np.maximum(0, self.center - margin).astype(int)
             right, bottom = np.minimum([w, h], self.center + margin).astype(int)
             windows.append((x, y, right, bottom))
         windows.append((0, 0, w, h))
+        if self.torso is not None and time - self.last > 0.5:
+            # A second scale lets us recover small climbers above foreground traffic.
+            windows.append((0, 0, w, min(h, max(w, round(h * 0.6)))))
         for x, y, right, bottom in dict.fromkeys(windows):
             result = self.model.predict(
                 frame[y:bottom, x:right],
@@ -63,22 +98,45 @@ class Pose:
                 continue
             boxes = result.boxes.xywh.cpu().numpy().copy()
             boxes[:, :2] += [x, y]
-            if recent:
-                distances = np.linalg.norm(boxes[:, :2] - self.center, axis=1)
-                i = np.argmin(distances)
-                if distances[i] > max(70, self.span * 0.65):
+            candidates = []
+            for index, keypoints in enumerate(result.keypoints.data.cpu().tolist()):
+                joints = {
+                    joint: np.array([px + x, py + y], float)
+                    for joint, (px, py, confidence) in enumerate(keypoints)
+                    if confidence >= 0.35
+                }
+                torso = torso_geometry(joints)
+                if torso is None:
                     continue
-            else:
-                i = np.argmax(boxes[:, 2] * boxes[:, 3])
-            self.center = boxes[i, :2]
-            size = max(boxes[i, 2:])
-            self.span = max(size, self.span * 0.95) if recent else size
+                reaching = any(raised_hand(joints, k) for k in (9, 10))
+                if self.torso is None or time < self.last:
+                    cost = (
+                        -float(reaching)
+                        - min(len(joints), 15) / 30
+                        + torso[0][1] / h * 0.25
+                    )
+                else:
+                    cost = identity_cost(self.torso, torso, time - self.last)
+                    if time - self.last > 2:
+                        if not reaching:
+                            continue
+                        # After a long gap allow a climber farther up the wall.
+                        # Keep rejecting sudden increases in apparent body size.
+                        previous_center, previous_size = self.torso
+                        if (
+                            torso[0][1] < previous_center[1]
+                            and 0.35 * previous_size <= torso[1] <= 1.5 * previous_size
+                        ):
+                            cost = min(cost, 5.0 + torso[0][1] / h)
+                if np.isfinite(cost):
+                    candidates.append((cost, index, joints, torso))
+            if not candidates:
+                continue
+            _, i, joints, self.torso = min(candidates, key=lambda item: item[0])
+            self.center = self.torso[0]
+            self.span = max(boxes[i, 2:].max(), self.torso[1] * 3)
             self.last = time
-            return {
-                j: np.array([px + x, py + y], float)
-                for j, (px, py, c) in enumerate(result.keypoints.data[i].cpu().tolist())
-                if c >= 0.35
-            }
+            return joints
         return {}
 
 
