@@ -9,7 +9,12 @@ type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:
 type Detection = {recovered:boolean; candidate:string|null; confirmed:string|null; checked:number; matches:number; ambiguous:boolean}
 type Usage = {id:number; placements:number; seconds:number; limbs:Record<string,number>}
 type Climb = {status:string; started:number|null; completed:number|null; duration:number|null; holds:Usage[]; off:number[]; placements:number}
-type Result = {climb:Climb; detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+type Result = {projection:number[]|null; climb:Climb; detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+function project([x,y]:Point, m?:number[]|null){
+  if(!m)return [x,y]
+  const z=m[6]*x+m[7]*y+m[8]
+  return [(m[0]*x+m[1]*y+m[2])/z,(m[3]*x+m[4]*y+m[5])/z]
+}
 const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
 const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
 const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
@@ -226,11 +231,24 @@ function App(){
     finally{socket.close();if(token===generation.current){connection.current=null;setBusy('')}}
   }
 
+  // Browser timeupdate events can lag behind a moving wall during playback.
+  useEffect(()=>{
+    const media=video.current
+    if(kind!=='video'||running||!showLive||!media?.requestVideoFrameCallback)return
+    let id:number
+    const sync=(_:number,frame:VideoFrameCallbackMetadata)=>{
+      if(timeline.current.length)setResult(timeline.current[Math.round(frame.mediaTime*10)] ?? (frame.mediaTime<=timeline.current.length/10 ? timeline.current.at(-1) : undefined))
+      id=media.requestVideoFrameCallback(sync)
+    }
+    id=media.requestVideoFrameCallback(sync)
+    return ()=>media.cancelVideoFrameCallback(id)
+  },[kind,running,showLive,url])
+
   function replay(){
     if(running||!timeline.current.length||!video.current)return
     const time=video.current.currentTime
     if(time>timeline.current.at(-1)!.seconds+.11){setResult(undefined);return}
-    setResult(timeline.current[Math.min(timeline.current.length-1,Math.floor(time*10))])
+    setResult(timeline.current[Math.min(timeline.current.length-1,Math.round(time*10))])
   }
   const detection=totals?.detection
   const inferred=showLive && automatic ? result?.detection?.confirmed : null
@@ -259,13 +277,13 @@ function App(){
           {reference&&!showLive&&<img src={reference} alt="Calibrated wall"/>}
           {!url&&!name&&<div className="empty"><span aria-hidden>◇</span><h2>Start with a wall view</h2><p>Choose a photo or clip with all relevant holds visible.</p></div>}
           {wall&&<svg className={showLive?'overlay passive':'overlay'} viewBox={'0 0 '+wall.width+' '+wall.height} aria-label="Climbing holds" onClick={drawHold}>
-            <g>{holds.map(h=>{
+            <g>{(!showLive||result?.projection)&&holds.map(h=>{
               const selected=inferred?h.colour===inferred:route?.hold_ids.includes(h.id)
               const outside=automatic?!!inferred && !selected && !['unknown','manual'].includes(h.colour):!selected && !!route?.hold_ids.length
               const start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
               const touching=showLive&&active.has(h.id)
               const stroke=touching?(outside?'#ff6458':'#e7ff70'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):'transparent'
-              return <polygon key={h.id} points={h.polygon.map(pt=>pt.join(',')).join(' ')} stroke={stroke} fill={selected||touching?stroke:'transparent'} fillOpacity={touching?.42:.18}
+              return <polygon key={h.id} points={h.polygon.map(pt=>project(pt,showLive?result?.projection:null).join(',')).join(' ')} stroke={stroke} fill={selected||touching?stroke:'transparent'} fillOpacity={touching?.42:.18}
                 role={showLive?undefined:'button'} aria-label={'Hold '+h.id+(start?' start':finish?' finish':'')} aria-pressed={showLive?undefined:!!selected} tabIndex={showLive?-1:0}
                 onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(h.id)}}} onClick={()=>toggle(h.id)}/>
             })}</g>
@@ -279,7 +297,7 @@ function App(){
             <button disabled={!!busy} onClick={startCamera}>Camera</button>
             {kind==='camera'&&name&&<button onClick={reset}>Close camera</button>}
           </div>{name&&<p className="file-name">{name}</p>}{!name&&<div className="row samples"><button onClick={()=>sample("photo")}>Sample wall</button><button onClick={()=>sample("video")}>Sample clip</button></div>}
-          {kind==='video'&&!reference&&<p>Scrub to a clear wall frame, then detect holds.</p>}
+          {kind==='video'&&!reference&&<p>Choose a clear frame showing the whole route. Handheld movement is tracked automatically.</p>}
           {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
           <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
           {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={running?stop:track}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
@@ -287,6 +305,7 @@ function App(){
             setAutomatic(e.target.checked);setResult(undefined);setTotals(undefined);timeline.current=[]
           }}/> Detect route from hand contacts</label>}
           {automatic&&wall&&kind!=='photo'&&<p aria-live="polite">{totals?routeMessage:'The starting colour needs two matches among the next three distinct hand holds. Off-route checks wait for confirmation. Editing holds switches to manual selection.'}</p>}
+          {showLive&&result&&<p role="status">{result.projection?'Tracking wall movement':'Wall alignment lost. Contact estimates paused until the same wall is visible again.'}</p>}
           {busy&&<p role="status">{busy}{result&&' · '+result.seconds.toFixed(1)+' s'}</p>}
           {error&&<p role="alert">{error}</p>}</section>
           {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>

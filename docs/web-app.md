@@ -34,7 +34,7 @@ Open http://192.168.1.25:8001 on the phone using the actual address. The PC must
 
 1. Choose media, a sample or the live camera. For a clip, scrub to a clear wall frame. Select **Detect holds**.
 2. Choose a colour first. Tap holds to correct membership, mark starts and finishes, or add a missed hold by tapping opposite corners. Pinch to zoom on small targets. **Save route** downloads the selection as JSON.
-3. Select **Analyse clip** or **Track live**. Keep the camera aligned with the calibrated wall. Stop and recalibrate if the outlines drift.
+3. Select **Analyse clip** or **Track live**. Handheld tracking runs automatically. Pan slowly and keep enough of the original wall visible. The app matches wall features against the calibration frame and projects the same hold outlines into each frame. It hides outlines and suspends contact estimates when the match is unreliable, then retries automatically. Missing contacts can split placements. New holds outside the calibration image need a new calibration. Large viewpoint changes, protruding volumes, repetitive walls and motion blur can cause errors because the projection assumes one wall plane. Check the overlays during replay.
 4. Replay the clip to inspect skeletons and estimated contacts. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
 
 Use a browser-supported format such as H.264 MP4. Sample buttons depend on the local ClimbInst validation image 650.jpg and the extracted The Way Up clip datasets/sample/p3/orange.mp4. Closing the page clears the browser attempt.

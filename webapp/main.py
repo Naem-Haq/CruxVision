@@ -28,6 +28,7 @@ from computer_vision.contact import (
     validate_route,
 )
 from computer_vision.prepare import ROOT
+from computer_vision.registration import features, register, wall_joints
 from computer_vision.wall import detect
 
 app = FastAPI(title="CruxVision")
@@ -73,7 +74,7 @@ def calibrate(data):
     height, width = image.shape[:2]
     wall_id = hashlib.sha256(data + json.dumps(holds).encode()).hexdigest()
     wall = {"wall_id": wall_id, "width": width, "height": height, "holds": holds}
-    return wall
+    return wall, features(image)
 
 
 @app.get("/api/health")
@@ -102,8 +103,8 @@ async def wall(request: Request):
             raise HTTPException(413, "Frame must be under 8 MB.")
     try:
         # Store wall metadata on the event loop after inference completes.
-        result = await run_in_threadpool(calibrate, bytes(data))
-        walls[result["wall_id"]] = result
+        result, reference = await run_in_threadpool(calibrate, bytes(data))
+        walls[result["wall_id"]] = (result, reference)
         walls.move_to_end(result["wall_id"])
         if len(walls) > 24:
             walls.popitem(last=False)
@@ -115,7 +116,8 @@ async def wall(request: Request):
 
 
 class Attempt:
-    def __init__(self, wall_map, selection, automatic=False):
+    def __init__(self, wall_map, selection, reference, automatic=False):
+        self.reference = reference
         self.wall = route_wall(wall_map, selection)
         self.ids, self.starts, self.finishes = validate_route(self.wall, selection)
         self.detector = RouteDetector(self.wall["holds"]) if automatic else None
@@ -146,7 +148,10 @@ class Attempt:
         with model_lock:
             joints = self.pose.read(image, t)
         self.last = t
-        contacts = estimate(self.states, t, joints, self.masks, h)
+        matrix = register(self.reference, image, joints)
+        if matrix is None:
+            self.states = {name: Limb() for name in LIMBS}
+        contacts = estimate(self.states, t, wall_joints(matrix, joints), self.masks, h)
         if self.detector and self.ids is None:
             self.detector.update(contacts, t)
             if self.detector.confirmed:
@@ -173,6 +178,7 @@ class Attempt:
                     if hold in ids and self.endpoints[key] is None:
                         self.endpoints[key] = t
         return {
+            "projection": matrix.flatten().tolist() if matrix is not None else None,
             "climb": self.climb.summary(),
             "detection": self.detector.status() if self.detector else None,
             "joints": {i: v.tolist() for i, v in joints.items()},
@@ -204,7 +210,11 @@ async def track(socket: WebSocket):
         if wall_map is None:
             raise ValueError("Wall calibration expired. Calibrate again.")
         attempt = await run_in_threadpool(
-            Attempt, wall_map, config.get("route"), config.get("automatic") is True
+            Attempt,
+            wall_map[0],
+            config.get("route"),
+            wall_map[1],
+            config.get("automatic") is True,
         )
         await socket.send_json({"ready": True})
         while True:
