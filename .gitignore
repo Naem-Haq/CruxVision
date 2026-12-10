@@ -6,3 +6,6 @@ runs/
 *.log
 node_modules
 /frontend/dist/
+
+/frontend/.env*
+!/frontend/.env.example
