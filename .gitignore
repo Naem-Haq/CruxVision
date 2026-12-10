@@ -6,3 +6,4 @@ runs/
 *.log
 node_modules
 /frontend/dist/
+.env*.local

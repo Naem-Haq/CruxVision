@@ -156,6 +156,12 @@ aside {
 .card p[role=alert] {
   color:#ffb0a7
 }
+.card p.notice {
+  color:var(--muted);
+  border-left:3px solid var(--line);
+  padding-left:10px;
+  font-size:.8rem
+}
 .file-name {
   overflow-wrap:anywhere
 }
@@ -271,3 +277,34 @@ li {
 }
 .auto { display:flex; align-items:center; gap:8px; min-height:44px; margin-top:10px; cursor:pointer } .auto input { width:20px; height:20px; accent-color:var(--lime) }
 details { margin: 14px 0 } summary { cursor:pointer; padding: 10px 0; color:var(--lime) }
+.account label,.save label {
+  display:block;
+  margin:.5em 0
+}
+.account input,.save input {
+  display:block;
+  width:100%;
+  min-height:44px;
+  margin-top:4px;
+  padding:8px;
+  font:inherit;
+  color:inherit;
+  background:#1a2019;
+  border:1px solid var(--line);
+  border-radius:6px
+}
+.history {
+  list-style:none;
+  padding:0;
+  margin:0
+}
+.history li {
+  display:grid;
+  gap:4px;
+  padding:10px 0;
+  border-bottom:1px solid var(--line);
+  font-size:.87rem
+}
+.history li span {
+  color:var(--muted)
+}

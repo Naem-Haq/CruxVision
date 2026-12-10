@@ -19,6 +19,14 @@ npm.cmd --prefix frontend run build
 
 After setup, run `./start-web.ps1` for the desktop server. Open [CruxVision](http://127.0.0.1:8000). Use one server worker because calibration maps live in memory. Rebuild after frontend edits. Stop the server with Ctrl+C.
 
+## Linux
+
+`./setup-web.sh` (add `--cpu` without an NVIDIA GPU) and `./start-web.sh` mirror the PowerShell scripts. `./start-web.sh --address gym-pc.local --port 8443 --cert cert.pem --key key.pem` serves HTTPS. Behind an HTTPS tunnel or reverse proxy, add the public hostname with `--hosts crux.example.com` so FastAPI trusts its Host header.
+
+## Develop the frontend
+
+Run `npm --prefix frontend run dev` and open http://127.0.0.1:5173. Vite reloads edits instantly and forwards `/api`, including the tracking WebSocket, to FastAPI on port 8000. That backend can run locally or on the GPU PC through an SSH tunnel such as `ssh -N -L 127.0.0.1:8000:127.0.0.1:8000 user@GPU_HOST`. Set `CRUX_API=http://host:port` to use another address. Check http://127.0.0.1:5173/api/health before testing. Run `npm --prefix frontend run build` before serving the client through FastAPI.
+
 ## Connect a phone
 
 Use a trusted private Wi-Fi network. The app has no login. Anyone who can reach the server can run inference. Find the PC's Wi-Fi IPv4 address with ipconfig. Replace the example address below with that address and run a second server on port 8001.
@@ -35,7 +43,7 @@ Open http://192.168.1.25:8001 on the phone using the actual address. The PC must
 1. Choose media, a sample or the live camera. For a clip, scrub to a clear wall frame. Select **Detect holds**.
 2. Choose a colour first. Tap holds to correct membership, mark starts and finishes, or add a missed hold by tapping opposite corners. Pinch to zoom on small targets. **Save route** downloads the selection as JSON.
 3. Select **Analyse clip** or **Track live**. Keep the camera aligned with the calibrated wall. Stop and recalibrate if the outlines drift.
-4. Replay the clip to inspect skeletons and estimated contacts. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
+4. Replay the clip to inspect skeletons and estimated contacts. Attempt review shows server processing time and capture-to-result latency (JPEG encoding, upload, inference and reply), with the median and 95th percentile over the last 50 frames. **Download timings (CSV)** exports per-frame values for benchmarking. The browser samples ten frames per second. Review possible off-route events manually, especially during occlusion. The published evaluation used the full-frame-rate Python pipeline.
 
 Use a browser-supported format such as H.264 MP4. Sample buttons depend on the local ClimbInst validation image 650.jpg and the extracted The Way Up clip datasets/sample/p3/orange.mp4. Closing the page clears the browser attempt.
 
@@ -57,3 +65,22 @@ Use one attempt per clip. Mark the finish before analysis. Editing switches to m
 Timing begins at the first estimated hand contact on any marked start, or the first hand contact anywhere when starts are unset. Both hands must stay on designated finish holds continuously for one second. They may share a hold. Missing contact or a sampling gap over 0.35 seconds resets the confirmation timer. Completion freezes the climb statistics and records the confirmation timestamp. Possible off-route contacts are reported separately.
 
 For an unfinished attempt, elapsed time ends at the last observed limb contact. Long gaps between attempts will inflate this estimate. Each new limb placement counts once, including re-grips. Shared hold time counts once across limbs. The CLI writes these measurements under climb in summary.json. The browser displays the same measurements in Attempt review. All results depend on estimated contacts and wall alignment.
+
+## Accounts and saved attempts (optional)
+
+Without Supabase settings the app runs local analysis only and hides account controls. To enable them, copy `frontend/.env.example` to `frontend/.env.local`, set the project URL and publishable key, and rebuild. Every `VITE_` value is visible to users, so never put a secret or service key there.
+
+For local development, `supabase start` runs the stack in Docker and applies `supabase/migrations`. `supabase status` prints the API URL and anon key. Signed-in users can save an attempt summary after analysis and list or delete their own saved attempts. A retried save reuses the same ID, so it cannot create a duplicate. Row-level security restricts every row and every file in the private `climb-media` bucket to its owner. Summaries are written by the browser, so treat them as user records, not certified results. They store the route, calibration size, climb statistics and the sampled contact timeline, including unknown limb states. The server does not report a model version yet.
+
+Check isolation with two fresh users and a signed-out client:
+
+```sh
+eval "$(supabase status -o env | sed 's/^/export /')"
+SUPABASE_URL=$API_URL SUPABASE_ANON_KEY=$ANON_KEY npm --prefix frontend test
+```
+
+The test skips when these variables are unset. For a hosted project, apply the same migration, enable email sign-in and add the exact local and production callback URLs.
+
+## Deploy one HTTPS origin
+
+`deploy/cruxvision.service` and `deploy/Caddyfile` are templates for a Linux host that serves the built client and API from one origin, as the Host and WebSocket Origin checks require. Replace climb.example.org, keep one worker and keep port 8000 on loopback. The app has no login on inference, so protect the whole origin, including WebSocket upgrades, with an access gateway before sharing the address.
