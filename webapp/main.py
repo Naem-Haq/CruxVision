@@ -24,6 +24,7 @@ from computer_vision.contact import (
     Pose,
     WallMasks,
     estimate,
+    raised_hand,
     route_wall,
     validate_route,
 )
@@ -35,6 +36,8 @@ app = FastAPI(title="CruxVision")
 allowed_hosts = os.getenv("CRUX_HOSTS", "localhost,127.0.0.1").split(",")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 MAX_FRAME = 8 * 1024 * 1024
+# Limit CPU contention between wall alignment, decoding, and pose preprocessing.
+cv2.setNumThreads(min(8, cv2.getNumberOfCPUs()))
 model_lock = Lock()
 walls = OrderedDict()
 
@@ -118,7 +121,10 @@ async def wall(request: Request):
 class Attempt:
     def __init__(self, wall_map, selection, reference, automatic=False):
         self.reference = reference
-        self.wall = route_wall(wall_map, selection)
+        mapped = route_wall(wall_map, selection)
+        self.wall = {**mapped, "holds": list(mapped["holds"])}
+        self.last_scan = -10.0
+        self.coverage = []
         self.ids, self.starts, self.finishes = validate_route(self.wall, selection)
         self.detector = RouteDetector(self.wall["holds"]) if automatic else None
         if automatic:
@@ -135,6 +141,66 @@ class Attempt:
         self.off = set()
         self.endpoints = {"start": None, "finish": None}
 
+    def extend_wall(self, image, matrix, joints, t):
+        """Map newly visible wall areas back into the original coordinate system."""
+        if self.detector is None or matrix is None or t - self.last_scan < 2:
+            return []
+        h, w = image.shape[:2]
+        inverse = np.linalg.inv(matrix)
+        corners = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+        view = cv2.perspectiveTransform(corners[None], inverse)[0]
+        if not cv2.isContourConvex(view):
+            return []
+        area = cv2.contourArea(view)
+        if area < 1 or any(
+            cv2.intersectConvexConvex(view, old)[0] > 0.84 * area
+            for old in [corners, *self.coverage]
+        ):
+            return []
+        self.last_scan = t
+        with model_lock:
+            detected = detect(image, size=1600, model=segmenter())
+        self.coverage.append(view)
+        added = []
+        next_id = max(self.masks, default=0) + 1
+        body = np.array(list(joints.values()))
+        for hold in detected:
+            pixels = np.float32(hold["polygon"])
+            center = pixels.mean(0)
+            if (
+                len(body) >= 5
+                and np.all(center >= body.min(0))
+                and np.all(center <= body.max(0))
+            ):
+                continue
+            poly = np.rint(cv2.perspectiveTransform(pixels[None], inverse)[0]).astype(
+                np.int32
+            )
+            point = tuple(poly.mean(0))
+            if (
+                cv2.pointPolygonTest(corners, point, False) >= 0
+                or cv2.contourArea(poly) < 4
+            ):
+                continue
+            radius = max(3, np.sqrt(cv2.contourArea(poly)) * 0.35)
+            if any(
+                cv2.pointPolygonTest(old, point, True) >= -radius
+                for old in self.masks.values()
+            ):
+                continue
+            item = {**hold, "id": next_id, "polygon": poly.tolist(), "first_seen": t}
+            self.masks[next_id] = poly
+            self.wall["holds"].append(item)
+            added.append(item)
+            if item["colour"] != "unknown":
+                self.detector.colours[next_id] = item["colour"]
+                if self.ids is not None and item["colour"] == self.detector.confirmed:
+                    self.ids.add(next_id)
+            next_id += 1
+        if added:
+            self.masks = WallMasks(self.masks)
+        return added
+
     def frame(self, data, t):
         start = perf_counter()
         if not np.isfinite(t) or t <= self.last:
@@ -149,11 +215,17 @@ class Attempt:
             joints = self.pose.read(image, t)
         self.last = t
         matrix = register(self.reference, image, joints)
+        added = self.extend_wall(image, matrix, joints, t)
         if matrix is None:
             self.states = {name: Limb() for name in LIMBS}
         contacts = estimate(self.states, t, wall_joints(matrix, joints), self.masks, h)
         if self.detector and self.ids is None:
-            self.detector.update(contacts, t)
+            votes = {
+                name: contacts[name]
+                for name, (tip, _) in LIMBS.items()
+                if name.endswith("_hand") and raised_hand(joints, tip)
+            }
+            self.detector.update(votes, t)
             if self.detector.confirmed:
                 self.ids = {
                     i
@@ -178,6 +250,7 @@ class Attempt:
                     if hold in ids and self.endpoints[key] is None:
                         self.endpoints[key] = t
         return {
+            "added": added,
             "projection": matrix.flatten().tolist() if matrix is not None else None,
             "climb": self.climb.summary(),
             "detection": self.detector.status() if self.detector else None,
