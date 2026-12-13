@@ -1,0 +1,91 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[hidelinks]{hyperref}
+\title{CruxVision: Recognising Routes and Estimating Hold Use in Handheld Bouldering Video}
+\author{\IEEEauthorblockN{Naem Haq and Jj Olajitan}\IEEEauthorblockA{Computer Vision Project, December 2026}}
+\begin{document}
+\maketitle
+\begin{abstract}
+A phone recording shows the sequence of a climb, but identifying the hold used by each hand and foot often requires repeated viewing. CruxVision maps holds, tracks a single climber and overlays estimated contacts on the original video. Fine-tuning a segmentation model raised mask mean average precision across overlap thresholds from 26.0\% to 57.7\% on 290 validation images. In a separate four-participant comparison, revised contact tracking raised exact limb-and-hold F1 from 23.0\% to 42.6\%. Two moving-camera development recordings retained wall registration throughout, although route confirmation took 17.7 and 27.9 seconds. We discuss where the evidence supports manual review. Repository: \url{https://github.com/Naem-Haq/CruxVision}.
+\end{abstract}
+\section{Motivation and related work}
+In a busy gym a person may step sideways while filming. A hold near the corner of the first frame can then appear in the centre of the next. An overlay anchored to screen coordinates would assign a new hold even if the climber had kept their hand still. Our objective was to maintain a wall-relative account of one attempt from an ordinary phone recording. A useful review should answer which route was attempted, when each placement occurred, and which events deserve a second look.
+
+Commercial training boards such as the Kilter Board support route selection on a known layout through an app \cite{kilter}. Ordinary gyms periodically reset their walls, so our application constructs the layout from visible holds. Maschek and Schedl provide 22 annotated sport-climbing videos and distinguish touching a hold from using it \cite{way}. Their annotations permit a direct test of limb assignment. A two-dimensional image still leaves load and depth ambiguous, particularly when a shoe passes in front of a hold.
+\section{System design}
+\begin{figure}[h]
+\centering\small
+\fbox{\shortstack{Browser: image, clip or camera\\$\downarrow$ timestamped frames\\FastAPI inference server}}\\
+$\swarrow$\hspace{20mm}$\searrow$\\
+\fbox{\shortstack{Hold masks\\colour and stable ID}}\quad
+\fbox{\shortstack{Climber identity\\wrists and ankles}}\\
+$\searrow$\hspace{20mm}$\swarrow$\\
+\fbox{\shortstack{Register wall and estimate contacts\\$\downarrow$\\Route vote, timing and review overlay}}
+\caption{Wall and climber measurements meet in the current camera view. Users may correct route membership and endpoints before analysis.}
+\end{figure}
+\subsection{Wall map and camera motion}
+We convert ClimbInst polygons to single-class YOLO segmentation labels \cite{climbinst}. YOLO11s-seg produces a mask for each candidate hold or volume. OpenCV classifies colour from pixels within each mask in HSV space, reducing contamination from the wall. Users can correct membership, add missed holds and mark starts and finishes. Adjacent problems can share a colour, in which case manual membership is essential.
+
+Calibration starts with one clear frame from the filming position. We match SIFT descriptors to the reference, filter ambiguous matches and fit a homography using RANSAC. A reference vertex $p$ projects to $p_t\sim H_t p$ in homogeneous coordinates. Direct matching to the reference avoids accumulating frame-to-frame drift. Poor support suppresses outlines and contact estimates until registration recovers. With adequate overlap, automatic mode periodically searches newly visible regions for additional holds. A close-up of a cave underside or hidden volume face could supply another reference in a future version. Automatic switching between separately photographed views remains a proposal.
+\subsection{Climber, contacts and attempt state}
+YOLO11s Pose acquires a person in the full frame. Subsequent inference focuses on the climber, with full-frame recovery when tracking fails. Wrists approximate hand contacts. The estimated shoe point lies 0.30 torso lengths below the ankle. A bounding-box check rejects distant masks before the tracker measures distance to a polygon. Temporal filtering reduces rapid switching between neighbouring holds. Missing limbs remain unknown.
+
+A raised hand placement lasting 0.65 seconds proposes the route colour. Two matching colours among the next three distinct hand holds confirm it. Mixed evidence delays the decision. Feet and repeated use of the same handhold cannot confirm a route by themselves. After confirmation, the application flags estimated use of another colour for review. The first hand contact on a marked start begins timing. Without marked starts any hand contact can begin the attempt. Both hands must remain on designated finish holds for one second. A gap over 0.35 seconds resets finish confirmation. For unfinished climbs the last observed contact bounds the estimate. The summary counts placements and re-grips and avoids double-counting simultaneous occupancy when reporting hold time.
+\subsection{Application and persistence}
+The React and TypeScript client decodes a recording and sends sampled frames to FastAPI. The PC runs inference and a phone can act as the camera and display. Uploaded footage is sampled at 10 Hz. Results are indexed by media time, so users can seek through analysed footage and replay the original video with interpolated skeletons. Smooth playback does not establish 60 independent pose estimates per second. A CSV export distinguishes server time from capture-to-result latency. Optional Supabase accounts store attempt summaries with owner-scoped database and storage policies. Local analysis also runs independently of the account service.
+\section{Experiments and results}
+\subsection{Hold segmentation}
+ClimbInst contains 1,169 training, 290 validation and 50 reserved test images. We fine-tuned at 800 pixels with batch size four and a 25-epoch budget. We compared the selected checkpoint with the original COCO checkpoint on identical validation inputs: 14,266 instances after duplicate removal, FP32 inference, confidence floor 0.001 and up to 500 detections per image. All generic object predictions counted as hold candidates. Validation influenced checkpoint selection. The reserved test images supply no scores in this report.
+\begin{table}[h]\centering
+\caption{ClimbInst validation average precision (\%).}
+\begin{tabular}{lrr}\hline
+Metric & Generic & Fine-tuned\\\hline
+Box mAP at IoU 0.50 &40.3&95.2\\
+Box mAP at IoU 0.50--0.95 &30.3&81.1\\
+Mask mAP at IoU 0.50 &39.8&90.9\\
+Mask mAP at IoU 0.50--0.95 &26.0&57.7\\\hline
+\end{tabular}
+\end{table}
+Intersection over union (IoU) measures overlap as intersection area divided by union area. The drop across stricter thresholds indicates that locating a hold is easier than reproducing its precise boundary. A few pixels at a narrow edge can change which mask appears closest to a wrist.
+\subsection{Contact assignment}
+On the orange p3 development clip, increasing calibration resolution from 800 to 1600 pixels raised matched reference holds from 12 to 24 out of 31 and exact contact F1 from 28.1\% to 33.2\%. The original headless run processed 55.3 frames/s including overlay encoding but excluding calibration and model loading. Browser transport and mobile responsiveness require separate measurements.
+
+We then held the automatic 1600-pixel maps and frames fixed for four other participants. Predicted and reference boxes were paired greedily at IoU $\geq0.30$. A true positive requires the same limb on the matched hold in the annotated frame. A wrong assignment contributes both a false positive and a missed reference. Unknown limbs miss any annotated contact. We pool counts before calculating $F_1=2TP/(2TP+FP+FN)$.
+\begin{table}[h]\centering
+\caption{Exact limb-and-hold F1 on The Way Up (\%).}
+\begin{tabular}{lrr}\hline
+Participant and route & Original & Revised\\\hline
+p2a green &29.1&56.4\\p4 orange &24.9&40.2\\
+p8 orange &17.6&32.6\\p5 green &19.5&38.3\\\hline
+Pooled, 6,225 frames &23.0&42.6\\\hline
+\end{tabular}
+\end{table}
+Precision rose from 25.5\% to 46.5\% and recall from 20.9\% to 39.3\%. Revised left- and right-foot F1 were 26.9\% and 36.3\%. The comparison evaluates the combined tracking changes. It cannot attribute the gains to one change. All four clips share two sport routes, limiting evidence about transfer to unfamiliar bouldering walls.
+\subsection{Registration under controlled motion}
+A synthetic test supplies a known perspective transform and masks a rectangular region to simulate occlusion. Registration rejects blank and unrelated frames. On the transformed frame it maps a hand back to its reference position within two pixels on each axis and recovers the original hold ID. A separate test rejects a match supported only by a small textured patch. These tests exercise failure and recovery under controlled geometry. The gym recordings below have no equivalent pixel-level ground truth.
+\subsection{Handheld recordings and integration}
+We sampled four full gym recordings at 10 Hz. Filenames supplied the expected route colour for review. These recordings informed tuning. Table~\ref{gym} reports first confirmation, accepted wall transforms and observations with at least five joints.
+\begin{table}[h]\centering
+\caption{Development coverage per sampled recording.}\label{gym}
+\begin{tabular}{lrrr}\hline
+Clip (confirmed colour) & First (s) & Wall & Pose\\\hline
+Kevin (green) &7.0&607/607&577/607\\
+Moving 1 (green) &17.7&1353/1353&1343/1353\\
+Moving 2 (green) &27.9&1224/1224&1224/1224\\
+Grey 5a (grey) &58.2&1564/1575&1489/1575\\\hline
+\end{tabular}
+\end{table}
+Both moving-camera recordings retained enough reference overlap for every sampled transform to pass. Measuring pixel error or identity switches requires independent frame annotations. On Grey 5a the earlier tracker followed a bystander at 105 seconds. The revision retained the climber there but lost some poses around 110--112 seconds before recovery. The grey route took nearly a minute to confirm, leaving its early movements without automatic off-route flags.
+
+At integration, 26 Python tests, two route tests and six local database and storage isolation tests passed. A desktop browser check on a 38-second clip showed 253 hold outlines and 12 skeleton segments while seeking during analysis. A brief replay sample recorded zero dropped frames at normal playback speed. This verifies the overlay and replay path on that machine. Sustained frame rate, mobile sign-in and public hosting remain unverified.
+\section{Discussion and conclusion}
+The results support automatic wall mapping and reviewable movement estimates. Contact remains the bottleneck. A user can correct a route on a static image, whereas deciding whether a foot carried weight often requires inspecting several frames. The interface therefore treats duration, completion and off-route use as estimates. Interrupted tracking can divide one placement into two, and an unobserved finish can leave a completed climb open.
+
+For filming, one view containing the relevant holds is a practical starting point. Slow pans with overlap can work without a tripod. A projecting volume violates the single-plane assumption. An unseen hold behind a person or cave lip supplies no image evidence. A subsequent evaluation should reserve new walls and attempts, annotate limb identity, contacts and visibility independently, and report contact F1 alongside coverage, alignment error and time to recovery. Comparing static and moving-camera subsets would show which failures arise from registration. Multiple views or depth estimates may help with hidden surfaces. Route recommendations and biomechanical scoring remain future work.
+\section*{Reproducibility}
+The implementation reviewed here is revision \texttt{5e5a25f}. The repository's \texttt{docs/evaluation.md} specifies the baseline revision, paired commands and scoring protocol. Raw segmentation and contact summaries are in \texttt{docs/validation.json} and \texttt{docs/contact-comparison.json}. Running \texttt{python -m webapp.evaluate\_clips} with the local models and recordings reproduces the handheld analysis workflow. On the prepared Windows machine, \texttt{start-web.ps1} serves the built application and API together.
+\begin{thebibliography}{3}
+\bibitem{way} A. Maschek and D. C. Schedl, The Way Up: A Dataset for Hold Usage Detection in Sport Climbing, IEEE/CVF CVPR Workshops, 2025. \href{https://doi.org/10.5281/zenodo.15196867}{Dataset and annotations}.
+\bibitem{climbinst} ClimbVision, ClimbInst, instance segmentation dataset. \url{https://huggingface.co/datasets/ClimbVision/ClimbInst}.
+\bibitem{kilter} Kilter Board App: How to Use---Basic Intro, video demonstration. \url{https://www.youtube.com/watch?v=eMUU7qiw_E4}.
+\end{thebibliography}
+\end{document}
