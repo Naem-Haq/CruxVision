@@ -5,6 +5,7 @@ import {Account, History, SaveAttempt, cloudEnabled, useSession} from './cloud'
 import {nextHold} from './recommendation'
 
 type Point = [number, number]
+// Hold polygons live in wall-reference pixels. Result joints live in current-frame pixels.
 type Hold = {first_seen?:number; id:number; colour:string; polygon:Point[]}
 type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
 type WallPhoto = {name:string;body:Blob}
@@ -478,6 +479,7 @@ function App(){
         }
         const timestamp=clip?player.currentTime:(performance.now()-start)/1000
         last=timestamp
+        // Wire format shared with FastAPI: little-endian float64 seconds followed by JPEG bytes.
         const packet=new ArrayBuffer(8)
         new DataView(packet).setFloat64(0,timestamp,true)
         const captured=performance.now()

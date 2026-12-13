@@ -59,6 +59,8 @@ def identity_cost(previous, current, elapsed):
 
 
 class Pose:
+    """Track one climber and return visible COCO joints in current-frame pixels."""
+
     def __init__(self, weights, device, model=None):
         from ultralytics import YOLO
 
@@ -164,6 +166,8 @@ class WallMasks(dict):
 
 @dataclass
 class Limb:
+    """Smooth one limb and acquire or release a hold after sustained evidence."""
+
     point: object = None
     hold: int | None = None
     pending: int | None = None
@@ -213,6 +217,7 @@ class Limb:
 
 
 def estimate(states, t, joints, masks, height):
+    """Classify limb contacts with joints and polygons in the same pixel space."""
     lengths = [
         np.linalg.norm(joints[a] - joints[b])
         for a, b in [(5, 11), (6, 12)]

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="507" viewBox="0 0 900 507" role="img" aria-labelledby="title description">
+<title id="title">CruxVision application architecture</title><desc id="description">The browser sends calibration images and sampled frames to FastAPI on the inference PC. FastAPI uses the Python vision modules and returns data for replay. Optional Supabase accounts save summaries.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#4a6070"/></marker></defs>
+<rect x="1" y="1" width="898" height="505" rx="16" fill="#f8fafc" stroke="#ccd7df"/>
+<g font-family="system-ui, Segoe UI, sans-serif" fill="#182d3c">
+<text x="32" y="44" text-anchor="start" font-size="27" font-weight="740">CruxVision application architecture</text>
+<text x="32" y="72" text-anchor="start" font-size="17" font-weight="400">The browser handles playback. The PC runs inference.</text>
+<rect x="38" y="121" width="251" height="110" rx="12" fill="#e5edfc" stroke="#8ba7d1"/>
+<text x="55" y="151" text-anchor="start" font-size="19" font-weight="650">Browser</text>
+<text x="55" y="174" text-anchor="start" font-size="14" font-weight="400">React + TypeScript</text>
+<text x="55" y="193" text-anchor="start" font-size="14" font-weight="400">Camera, clip or wall photo</text>
+<text x="55" y="212" text-anchor="start" font-size="14" font-weight="400">Route editor and SVG overlays</text>
+<rect x="324" y="121" width="251" height="110" rx="12" fill="#e5edfc" stroke="#8ba7d1"/>
+<text x="341" y="151" text-anchor="start" font-size="19" font-weight="650">FastAPI on the PC</text>
+<text x="341" y="174" text-anchor="start" font-size="14" font-weight="400">Serves the built app</text>
+<text x="341" y="193" text-anchor="start" font-size="14" font-weight="400">Caches calibration in memory</text>
+<text x="341" y="212" text-anchor="start" font-size="14" font-weight="400">One attempt per WebSocket</text>
+<rect x="610" y="121" width="251" height="110" rx="12" fill="#e1f1e8" stroke="#82ae98"/>
+<text x="627" y="151" text-anchor="start" font-size="19" font-weight="650">Python vision modules</text>
+<text x="627" y="174" text-anchor="start" font-size="14" font-weight="400">YOLO11s-seg and YOLO11s Pose</text>
+<text x="627" y="193" text-anchor="start" font-size="14" font-weight="400">OpenCV wall registration</text>
+<text x="627" y="212" text-anchor="start" font-size="14" font-weight="400">Contact and attempt estimation</text>
+<path d="M289 174 H321" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M575 174 H607" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<text x="168" y="266" text-anchor="middle" font-size="16" font-weight="650">Samples in</text>
+<text x="450" y="266" text-anchor="middle" font-size="16" font-weight="650">HTTP for wall calibration</text>
+<text x="450" y="290" text-anchor="middle" font-size="15" font-weight="400">WebSocket for tracking</text>
+<text x="417" y="317" text-anchor="middle" font-size="16" font-weight="650">Frame results to browser</text>
+<path d="M566 232 V332 H267 V234" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="324" y="374" width="251" height="91" rx="12" fill="#fff2d6" stroke="#c5a666"/>
+<text x="341" y="404" text-anchor="start" font-size="19" font-weight="650">Optional Supabase</text>
+<text x="341" y="427" text-anchor="start" font-size="14" font-weight="400">Browser sign-in and saved</text>
+<text x="341" y="446" text-anchor="start" font-size="14" font-weight="400">attempt summaries</text>
+<path d="M119 231 V418 H321" fill="none" stroke="#4a6070" stroke-width="1.7" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+</g>
+</svg>

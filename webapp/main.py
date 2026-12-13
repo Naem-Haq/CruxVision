@@ -74,6 +74,7 @@ def pose_model():
 
 
 def calibrate(data):
+    """Build a hold map and feature reference in the same image coordinates."""
     image = decode(data)
     with model_lock:
         holds = detect(image, size=1600, model=segmenter())
@@ -196,6 +197,7 @@ def add_reference(wall, views, data):
 
 
 def search_references(wall, views, photos, frames):
+    """Align photos through the wall map or a video frame already tied to it."""
     frame_features = []
     shape = (wall["height"], wall["width"])
     for data in frames:
@@ -265,6 +267,8 @@ def merge_reference(wall, views, data, image, observed, matrix):
 
 
 class Attempt:
+    """Keep calibration, pose identity and contact history for one connection."""
+
     def __init__(self, wall_map, selection, reference, automatic=False):
         self.views = reference if isinstance(reference, list) else [(reference, np.eye(3))]
         self.active_view = 0
@@ -350,6 +354,7 @@ class Attempt:
         return added
 
     def frame(self, data, t):
+        """Process one JPEG at increasing media time and return its overlay and statistics."""
         start = perf_counter()
         if not np.isfinite(t) or t <= self.last:
             raise ValueError(
@@ -376,6 +381,7 @@ class Attempt:
             secondary_ids = surface_ids(self.masks, wall_to_view, surface)
             if secondary_ids:
                 secondary_matrix = surface[0] @ wall_to_view
+                # Put secondary-plane masks into the same space as the inverse-projected joints.
                 to_wall = np.linalg.inv(matrix) @ secondary_matrix
                 masks = WallMasks({**self.masks, **{
                     i: np.rint(cv2.perspectiveTransform(
@@ -442,6 +448,7 @@ class Attempt:
 
 
 def hold_visibility(masks, matrix, joints, width, height):
+    """Estimate visibility in frame pixels from projected bounds and torso overlap."""
     if matrix is None or not masks:
         return dict.fromkeys(masks, "uncertain")
     bounds = masks.bounds
@@ -471,6 +478,7 @@ def hold_visibility(masks, matrix, joints, width, height):
 
 
 def visible_contacts(states, t, joints, masks, height, visibility):
+    """Keep uncertain candidates for replay while excluding them from scored contacts."""
     contacts = estimate(states, t, joints, masks, height)
     possible = {}
     for limb, (status, hold) in contacts.items():

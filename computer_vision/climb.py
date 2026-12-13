@@ -4,6 +4,8 @@ from collections import Counter, defaultdict
 
 
 class Climb:
+    """Accumulate attempt statistics from confirmed contacts on a media timeline."""
+
     def __init__(self, starts, finishes):
         self.starts = starts
         self.finishes = finishes

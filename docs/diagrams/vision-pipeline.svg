@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="778" viewBox="0 0 900 778" role="img" aria-labelledby="title description">
+<title id="title">From camera frame to climb review</title><desc id="description">Calibration produces a wall map in reference coordinates. For each sample the tracker estimates pose and registers the wall. Valid geometry and visible hold evidence feed contact estimation and attempt review. A failed match suppresses contact scoring.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#4a6070"/></marker></defs>
+<rect x="1" y="1" width="898" height="776" rx="16" fill="#f8fafc" stroke="#ccd7df"/>
+<g font-family="system-ui, Segoe UI, sans-serif" fill="#182d3c">
+<text x="32" y="44" text-anchor="start" font-size="27" font-weight="740">From camera frame to climb review</text>
+<text x="32" y="73" text-anchor="start" font-size="17" font-weight="400">The wall map keeps the same hold IDs across registered views.</text>
+<rect x="38" y="111" width="363" height="100" rx="12" fill="#e5edfc" stroke="#8ba7d1"/>
+<text x="55" y="141" text-anchor="start" font-size="19" font-weight="650">Calibration view</text>
+<text x="55" y="164" text-anchor="start" font-size="14" font-weight="400">First clear frame or wall photo</text>
+<text x="55" y="183" text-anchor="start" font-size="14" font-weight="400">Add up to three aligned reference photos</text>
+<rect x="499" y="111" width="363" height="100" rx="12" fill="#e1f1e8" stroke="#82ae98"/>
+<text x="516" y="141" text-anchor="start" font-size="19" font-weight="650">Reference wall map</text>
+<text x="516" y="164" text-anchor="start" font-size="14" font-weight="400">YOLO11s-seg masks and OpenCV HSV colours</text>
+<text x="516" y="183" text-anchor="start" font-size="14" font-weight="400">Hold IDs and polygons in reference pixels</text>
+<path d="M401 162 H496" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="38" y="260" width="363" height="102" rx="12" fill="#e5edfc" stroke="#8ba7d1"/>
+<text x="55" y="290" text-anchor="start" font-size="19" font-weight="650">Current camera or video sample</text>
+<text x="55" y="313" text-anchor="start" font-size="14" font-weight="400">YOLO11s Pose finds wrists and ankles</text>
+<text x="55" y="332" text-anchor="start" font-size="14" font-weight="400">SIFT and RANSAC fit a wall transform</text>
+<rect x="499" y="260" width="363" height="102" rx="12" fill="#e1f1e8" stroke="#82ae98"/>
+<text x="516" y="290" text-anchor="start" font-size="19" font-weight="650">Match an available reference</text>
+<text x="516" y="313" text-anchor="start" font-size="14" font-weight="400">Use a second plane for supported holds</text>
+<text x="516" y="332" text-anchor="start" font-size="14" font-weight="400">Align joints and hold polygons for contact</text>
+<path d="M401 311 H496" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M678 211 V257" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="38" y="412" width="363" height="100" rx="12" fill="#fae8e4" stroke="#c89d93"/>
+<text x="55" y="442" text-anchor="start" font-size="19" font-weight="650">Alignment unavailable</text>
+<text x="55" y="465" text-anchor="start" font-size="14" font-weight="400">Suppress hold contact scoring</text>
+<text x="55" y="484" text-anchor="start" font-size="14" font-weight="400">Try registration again on the next sample</text>
+<rect x="499" y="412" width="363" height="100" rx="12" fill="#e1f1e8" stroke="#82ae98"/>
+<text x="516" y="442" text-anchor="start" font-size="19" font-weight="650">Estimate each limb&#x27;s contact</text>
+<text x="516" y="465" text-anchor="start" font-size="14" font-weight="400">Polygon distance, speed and persistence</text>
+<text x="516" y="484" text-anchor="start" font-size="14" font-weight="400">Check visibility before confirming contact</text>
+<path d="M678 362 V409" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M525 362 V384 H220 V409" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="499" y="553" width="363" height="100" rx="12" fill="#fff2d6" stroke="#c5a666"/>
+<text x="516" y="583" text-anchor="start" font-size="19" font-weight="650">Update the attempt</text>
+<text x="516" y="606" text-anchor="start" font-size="14" font-weight="400">Route votes, placements and off-route IDs</text>
+<text x="516" y="625" text-anchor="start" font-size="14" font-weight="400">Duration and sustained finish evidence</text>
+<rect x="38" y="553" width="363" height="100" rx="12" fill="#fff2d6" stroke="#c5a666"/>
+<text x="55" y="583" text-anchor="start" font-size="19" font-weight="650">Keep possible contacts for review</text>
+<text x="55" y="606" text-anchor="start" font-size="14" font-weight="400">Preserve hold IDs for hidden holds</text>
+<text x="55" y="625" text-anchor="start" font-size="14" font-weight="400">Exclude uncertain contacts from scoring</text>
+<path d="M678 512 V550" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M499 462 H462 V603 H404" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M221 653 V717 H497" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<path d="M678 653 V688" fill="none" stroke="#4a6070" stroke-width="1.7" marker-end="url(#arrow)"/>
+<rect x="499" y="690" width="363" height="64" rx="12" fill="#e5edfc" stroke="#8ba7d1"/>
+<text x="516" y="720" text-anchor="start" font-size="19" font-weight="650">Draw the playback overlay</text>
+<text x="516" y="743" text-anchor="start" font-size="14" font-weight="400">Projected hold polygons and pose landmarks</text>
+</g>
+</svg>

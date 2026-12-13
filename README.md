@@ -1,62 +1,42 @@
-# CruxVision – Bouldering Route Recognition & Live Climber Analysis
+# CruxVision
 
-**Track:** Web/Mobile
+CruxVision analyses indoor climbing footage in a desktop or mobile browser. It detects and colours holds, maps them across changes in camera view, tracks one climber and estimates hand and foot contacts. Those estimates drive route recognition, attempt statistics and replay. Video playback runs at its native rate while the inference PC processes sampled frames.
 
-CruxVision is a computer vision web application designed to identify indoor bouldering routes, track climber movement in real time, and analyse climbing performance. The project aims to turn ordinary climbing footage into an interactive analysis experience without specialised sensors or climbing equipment.
+![CruxVision application overview. The browser sends wall images and sampled frames to FastAPI on the inference PC, which uses the Python vision modules. Supabase is optional.](docs/diagrams/application.svg)
 
-[JJ’s web UI, hosting and database guide](docs/jj-web-handover.md) · [Open the desktop and mobile setup guide](docs/web-app.md) · [Python vision tools](docs/local-vision.md) · [Validation results](docs/evaluation.md) · [Own Clips checks](docs/own-clips-results.md)
+[Repository guide](docs/repository-guide.md) · [Architecture and flowcharts](docs/architecture.md) · [IEEE report](docs/CruxVision-report.pdf) · [Evaluation and results](docs/evaluation.md)
 
-## December 13 deliverable
+## Run locally
 
-The core deliverable is accurate hold detection and segmentation, live pose tracking, and hand and foot interaction estimation. Advanced route recommendations and biomechanical analysis are stretch goals.
+Install Python 3.12 and Node.js 22.17 or later. Run these commands from the repository root in PowerShell.
 
-## Planned features
+```powershell
+.\setup-web.ps1
+.\start-web.ps1
+```
 
-- **Hold detection and segmentation** — Identify individual climbing holds and their boundaries.
-- **Route recognition** — Group holds by colour and highlight the selected route.
-- **Live pose tracking** — Track the climber’s body landmarks and skeleton in real time.
-- **Hold interaction detection** — Estimate which holds each hand and foot is using.
-- **Route compliance** — Monitor progression along the selected route and flag estimated contact with off-route holds.
-- **Performance analytics** — Analyse climbing duration, hold usage, movement trajectories, and route completion.
-- **Interactive web application** — Support uploaded images, prerecorded videos, and live camera feeds.
-- **Route recommendations (stretch goal)** — Suggest possible movement sequences using graph-based algorithms and reachability estimates.
+Use `.\setup-web.ps1 -Cpu` on a CPU-only machine. Setup installs dependencies and builds the React client. Start serves the built app and API at [127.0.0.1:8000](http://127.0.0.1:8000). On Linux, use `bash setup-web.sh` (with `--cpu` if needed) and `bash start-web.sh`.
 
-## Technical approach
+For hold inference, place a trained segmentation checkpoint at `runs/holds/weights/best.pt`. If you need to train it, follow [model setup and training](docs/local-vision.md#run-hold-detection-and-route-recognition-locally). YOLO11s Pose uses `yolo11s-pose.pt`, which Ultralytics can download on first use. Key checkpoints and media are local inputs. An account is optional. See the [web app guide](docs/web-app.md) for phone access, sample files and troubleshooting.
 
-The [system architecture](docs/architecture.md) describes the planned repository layout, image/video/live workflows, API boundaries, and deployment. The implementation sequence starts with a local demo and adds hosted persistence and background jobs after the core pipeline works.
+## Read the code
 
-Development tasks and acceptance criteria are tracked on the [CruxVision Trello board](https://trello.com/b/UuUG1Yfs/cruxvision).
-
-| Component | Technology |
+| Start here | What you will find |
 | --- | --- |
-| Hold detection and segmentation | Fine-tuned YOLO segmentation model |
-| Colour classification | OpenCV and HSV colour space |
-| Human pose estimation | MediaPipe Pose or YOLO Pose |
-| Hold interaction detection | Spatial proximity and segmentation masks |
-| Movement stabilisation | Temporal or Kalman filtering |
-| Route recommendations | Graph-based algorithms and reachability estimation |
-| Frontend | React and TypeScript |
-| Backend | Python and FastAPI |
-| Real-time communication | WebSockets |
+| [Web client](frontend/src/main.tsx) | Media input, calibration requests, route editing, frame sampling and overlay replay |
+| [FastAPI server](webapp/main.py) | Wall calibration, WebSocket tracking and the per-attempt pipeline |
+| [Vision package](computer_vision/) | Dataset preparation, training, segmentation, registration, pose and contact estimates |
+| [Next-hold suggestion](frontend/src/recommendation.ts) | Image-space reach and paths towards the marked finish |
+| [Evaluation guide](docs/evaluation.md) | Commands, test inputs, raw results and limitations |
 
-## Data collection and training
+## Verify or reproduce
 
-The project will use pre-trained models, public climbing datasets such as ClimbInst and The Way Up, appropriately licensed third-party footage, and original images and videos recorded by the group.
+With the Python environment active, run these checks from the repository root. They use local fixtures and do not require downloaded footage or model weights.
 
-Public datasets will support model fine-tuning and benchmarking. Independently collected footage will test how well the system generalises across routes, climbers, wall angles, and lighting conditions.
+```powershell
+python -m unittest discover
+node --test computer_vision/route.test.cjs
+npm --prefix frontend run build
+```
 
-Handheld filming is fine. Choose an angle that shows every hold in the area being analysed, including nearby off-route holds, and leaves room for the climber’s hands and feet. Capture a clear view of the wall before the climb, then keep the framing as steady as possible throughout the attempt.
-
-## Performance evaluation
-
-- Hold detection and segmentation accuracy
-- Route colour classification accuracy
-- Hand and foot contact estimation accuracy
-- Robustness to occlusion, lighting, and camera angles
-- Movement tracking stability
-- Inference latency and frames per second
-- Performance gains from model fine-tuning and temporal filtering
-
-## Original contribution
-
-The group will build on existing computer vision models by fine-tuning them for climbing footage and developing the route identification, hold interaction, and movement tracking algorithms. The group will also evaluate the system and integrate it into an interactive web application. Route recommendation algorithms are an additional contribution if time allows.
+[ClimbInst](https://huggingface.co/datasets/ClimbVision/ClimbInst) supplies hold and volume masks for segmentation training and evaluation. [The Way Up](https://zenodo.org/records/15196867) supplies the annotated sport-climbing contacts for the contact benchmark. Team-recorded footage from another gym tests handheld alignment and integration. The [repository guide](docs/repository-guide.md#reproduce-the-report) links the data, commands and results for each experiment.
