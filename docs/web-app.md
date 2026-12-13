@@ -86,3 +86,9 @@ The test skips when these variables are unset. For a hosted project, apply the s
 ## Deploy one HTTPS origin
 
 `deploy/cruxvision.service` and `deploy/Caddyfile` are templates for a Linux host that serves the built client and API from one origin, as the Host and WebSocket Origin checks require. Replace climb.example.org, keep one worker and keep port 8000 on loopback. The app has no login on inference, so protect the whole origin, including WebSocket upgrades, with an access gateway before sharing the address.
+
+### Optional wall photos for video and camera tracking
+
+Choose the clip or camera first. Select **Add wall photos** and choose one to three photos together, then select **Detect holds**. For a clip, scrub to a clear view that overlaps the first photo before calibration. You can use any filenames. Each photo must overlap the calibration frame or an earlier accepted photo. The app reports any skipped views and keeps the accepted ones.
+
+The original frame defines hold IDs. Accepted photos can contribute additional outlines and serve as alternative tracking references when the current view stops matching. Photograph a volume or cave face from a position close to the recording angle and include surrounding wall texture. Large differences in depth or viewpoint can still misplace an outline. Inspect the replay before interpreting contacts.
