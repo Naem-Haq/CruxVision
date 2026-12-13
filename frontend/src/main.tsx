@@ -84,6 +84,21 @@ function jpeg(source:HTMLVideoElement|HTMLImageElement, canvas=document.createEl
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob ? resolve(blob) : reject(Error('Could not capture frame.')),'image/jpeg',quality))
 }
 
+async function referencePhoto(file:File,width:number,height:number):Promise<Blob>{
+  const image=new Image()
+  const url=URL.createObjectURL(file)
+  try{
+    image.src=url
+    await image.decode()
+    const canvas=document.createElement('canvas')
+    canvas.width=width;canvas.height=height
+    const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight)
+    const w=image.naturalWidth*scale,h=image.naturalHeight*scale
+    canvas.getContext('2d')!.drawImage(image,(width-w)/2,(height-h)/2,w,h)
+    return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Could not read the wall photo.')),'image/jpeg',.92))
+  }finally{URL.revokeObjectURL(url)}
+}
+
 function waitForVideo(media:HTMLVideoElement, event:'loadeddata'|'seeked', action:()=>void):Promise<void> {
   return new Promise((resolve,reject)=>{
     const cleanup=()=>{
@@ -151,6 +166,8 @@ function App(){
   const [kind,setKind]=useState<'photo'|'video'|'camera'>('photo')
   const [url,setUrl]=useState('')
   const [reference,setReference]=useState('')
+  const [photos,setPhotos]=useState<File[]>([])
+  const [photoStatus,setPhotoStatus]=useState('')
   const [wall,setWall]=useState<Wall>()
   const [route,setRoute]=useState<Route>()
   const [automatic,setAutomatic]=useState(true)
@@ -201,6 +218,7 @@ function App(){
   }
 
   function reset(){
+    setPhotos([]);setPhotoStatus('')
     mediaGeneration.current++
     stop()
     camera.current?.getTracks().forEach(track=>track.stop())
@@ -248,9 +266,22 @@ function App(){
       const frame=kind==='video' && source instanceof HTMLVideoElement
         ? await openingReference(source) : await jpeg(source)
       const response=await fetch('/api/wall',{method:'POST',body:frame})
-      const data=await response.json()
+      let data=await response.json()
       if(token!==generation.current)return
       if(!response.ok) throw Error(data.detail)
+      const skipped:string[]=[]
+      for(const file of photos){
+        setBusy('Aligning '+file.name)
+        const body=await referencePhoto(file,data.width,data.height)
+        if(token!==generation.current)return
+        const extra=await fetch('/api/wall?parent='+encodeURIComponent(data.wall_id),{method:'POST',body})
+        const updated=await extra.json()
+        if(token!==generation.current)return
+        if(extra.status===422){skipped.push(file.name);continue}
+        if(!extra.ok)throw Error(updated.detail)
+        data=updated
+      }
+      setPhotoStatus(photos.length ? (photos.length-skipped.length)+' of '+photos.length+' wall photos aligned.'+(skipped.length?' Insufficient overlap: '+skipped.join(', ')+'. Tracking uses the available views.':'') : '')
       setAutomatic(kind!=='photo');setWall(data);setRoute(blank(data));setHistory([]);setColour('');setCorner(undefined)
       setReference(URL.createObjectURL(frame));setShowLive(false);setResult(undefined);setTotals(undefined);timeline.current=[]
       setMode(data.holds.length ? 'route' : 'add')
@@ -492,6 +523,12 @@ function App(){
             {kind==='camera'&&name&&<button onClick={reset}>Close camera</button>}
           </div>{name&&<p className="file-name">{name}</p>}{!name&&<div className="row samples"><button onClick={()=>sample("photo")}>Sample wall</button><button onClick={()=>sample("video")}>Sample clip</button></div>}
           {kind==='video'&&!reference&&<p>Start at zero to pick a sharp frame from the first two seconds, or scrub to choose your own wall view.</p>}
+          {name&&kind!=='photo'&&!reference&&<div><label className="button">Add wall photos<input type="file" accept="image/*" multiple disabled={!!busy} onChange={e=>{
+            const files=Array.from(e.target.files??[])
+            if(files.length>3){setError('Select up to three wall photos.');e.target.value='';return}
+            setPhotos(files);setError('');e.target.value=''
+          }}/></label><p>{photos.length?photos.map(f=>f.name).join(', '):'Optional: choose up to three overlapping views of the same wall. Filenames can differ.'}</p>{!!photos.length&&<button disabled={!!busy} onClick={()=>setPhotos([])}>Clear photos</button>}</div>}
+          {photoStatus&&<p role="status">{photoStatus}</p>}
           {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
           <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
           {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={running?stop:track}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}

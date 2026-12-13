@@ -15,10 +15,10 @@ def features(image):
     return points, descriptors
 
 
-def register(reference, image, joints):
+def register(reference, image, joints, current_features=None):
     """Return wall-to-camera homography or None when support is unreliable."""
     source, descriptors = reference
-    target, current = features(image)
+    target, current = current_features if current_features is not None else features(image)
     if len(source) < 12 or len(target) < 12:
         return None
     # Ignore features on the moving climber where possible.

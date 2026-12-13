@@ -98,7 +98,7 @@ def sample(kind: str):
 
 
 @app.post("/api/wall")
-async def wall(request: Request):
+async def wall(request: Request, parent: str = ""):
     data = bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
@@ -106,7 +106,14 @@ async def wall(request: Request):
             raise HTTPException(413, "Frame must be under 8 MB.")
     try:
         # Store wall metadata on the event loop after inference completes.
-        result, reference = await run_in_threadpool(calibrate, bytes(data))
+        if parent:
+            previous = walls.get(parent)
+            if previous is None:
+                raise HTTPException(404, "Wall calibration expired. Detect holds again.")
+            result, reference = await run_in_threadpool(add_reference, *previous, bytes(data))
+        else:
+            result, base = await run_in_threadpool(calibrate, bytes(data))
+            reference = [(base, np.eye(3))]
         walls[result["wall_id"]] = (result, reference)
         walls.move_to_end(result["wall_id"])
         if len(walls) > 24:
@@ -118,9 +125,52 @@ async def wall(request: Request):
         raise HTTPException(503, str(exc)) from exc
 
 
+def match_view(views, image, joints, preferred=0, measured=None):
+    observed = measured if measured is not None else features(image)
+    for index in [preferred, *(i for i in range(len(views)) if i != preferred)]:
+        reference, wall_to_view = views[index]
+        current = register(reference, image, joints, observed)
+        if current is not None:
+            return current @ wall_to_view, index
+    return None, preferred
+
+
+def add_reference(wall, views, data):
+    if len(views) >= 4:
+        raise ValueError("Choose up to three wall photos.")
+    image = decode(data)
+    if image.shape[:2] != (wall["height"], wall["width"]):
+        raise ValueError("Reference photos must use the calibration canvas dimensions.")
+    observed = features(image)
+    matrix, _ = match_view(views, image, {}, measured=observed)
+    if matrix is None:
+        raise HTTPException(422, "Insufficient overlap with the calibrated wall.")
+    inverse = np.linalg.inv(matrix)
+    holds = list(wall["holds"])
+    outlines = [np.int32(h["polygon"]) for h in holds]
+    next_id = max((h["id"] for h in holds), default=0) + 1
+    with model_lock:
+        detected = detect(image, size=1600, model=segmenter())
+    for hold in detected:
+        points = cv2.perspectiveTransform(np.float32([hold["polygon"]]), inverse)[0]
+        if not np.isfinite(points).all() or np.abs(points).max() > 8 * max(image.shape):
+            continue
+        poly = np.rint(points).astype(np.int32)
+        area = cv2.contourArea(poly)
+        centre = tuple(poly.mean(0))
+        if area < 4 or any(cv2.pointPolygonTest(old, centre, True) >= -max(3, np.sqrt(area)*0.35) for old in outlines):
+            continue
+        holds.append({**hold, "polygon": poly.tolist(), "id": next_id})
+        outlines.append(poly)
+        next_id += 1
+    key = hashlib.sha256(wall["wall_id"].encode() + data).hexdigest()
+    return {**wall, "holds": holds, "wall_id": key}, [*views, (observed, matrix)]
+
+
 class Attempt:
     def __init__(self, wall_map, selection, reference, automatic=False):
-        self.reference = reference
+        self.views = reference if isinstance(reference, list) else [(reference, np.eye(3))]
+        self.active_view = 0
         mapped = route_wall(wall_map, selection)
         self.wall = {**mapped, "holds": list(mapped["holds"])}
         self.last_scan = -10.0
@@ -214,7 +264,7 @@ class Attempt:
         with model_lock:
             joints = self.pose.read(image, t)
         self.last = t
-        matrix = register(self.reference, image, joints)
+        matrix, self.active_view = match_view(self.views, image, joints, self.active_view)
         added = self.extend_wall(image, matrix, joints, t)
         if matrix is None:
             self.states = {name: Limb() for name in LIMBS}
@@ -251,6 +301,7 @@ class Attempt:
                         self.endpoints[key] = t
         return {
             "added": added,
+            "reference_index": self.active_view if matrix is not None else None,
             "projection": matrix.flatten().tolist() if matrix is not None else None,
             "climb": self.climb.summary(),
             "detection": self.detector.status() if self.detector else None,
