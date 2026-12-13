@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from computer_vision.prepare import polygon
-from computer_vision.wall import classify, export
+from computer_vision.wall import classify, export, is_hold_outline
 
 
 class VisionTests(unittest.TestCase):
@@ -32,6 +32,17 @@ class VisionTests(unittest.TestCase):
             self.assertEqual(
                 classify(cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR), poly), expected
             )
+
+    def test_muted_purple_and_blue(self):
+        poly = np.int32([[2, 2], [16, 2], [16, 16], [2, 16]])
+        for bgr, expected in [((83, 74, 79), "purple"), ((180, 95, 55), "blue")]:
+            image = np.full((20, 20, 3), bgr, dtype=np.uint8)
+            self.assertEqual(classify(image, poly), expected)
+
+    def test_wall_size_mask_is_excluded(self):
+        panel = np.int32([[40, 50], [85, 50], [85, 78], [40, 78]])
+        self.assertFalse(is_hold_outline(panel, (100, 100, 3)))
+        self.assertTrue(is_hold_outline(panel // 2, (100, 100, 3)))
 
     def test_neutrals(self):
         for v, name in [(20, "black"), (120, "grey"), (225, "white")]:

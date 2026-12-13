@@ -67,6 +67,11 @@ def classify(image, polygon):
             return "green"
     vivid = (s >= 65) & (v >= 45)
     if vivid.mean() < 0.25:
+        # Chalk and warm lighting can shift muted purple toward blue in HSV.
+        # Both red and blue must exceed green inside the hold.
+        purple = (hue >= 119) & (hue < 153) & (r - g >= 2) & (b - g >= 4) & (v >= 45)
+        if purple.mean() >= 0.38 and np.median(r - g) >= 3 and np.median(b - g) >= 4:
+            return "purple"
         light = np.median(v)
         return (
             "black" if np.percentile(v, 75) < 52 else "white" if light > 185 else "grey"
@@ -128,6 +133,11 @@ p{{margin:8px}}#hint{{color:#b8cad5}}svg{{height:72vh;margin:0}}
     print(output / "wall.html", {c: len(ids) for c, ids in groups.items()})
 
 
+def is_hold_outline(polygon, image_shape):
+    height, width = image_shape[:2]
+    return len(polygon) >= 3 and 1 <= cv2.contourArea(polygon) <= 0.05 * height * width
+
+
 def detect(
     image,
     weights="runs/holds/weights/best.pt",
@@ -147,7 +157,7 @@ def detect(
             result.masks.xy, result.boxes.conf.tolist(), strict=True
         ):
             poly = np.rint(points).astype(np.int32)
-            if len(poly) < 3 or cv2.contourArea(poly) < 1:
+            if not is_hold_outline(poly, image.shape):
                 continue
             poly = np.clip(poly, [0, 0], np.array(image.shape[1::-1]) - 1).astype(
                 np.int32

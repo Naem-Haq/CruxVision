@@ -40,7 +40,7 @@ Open http://192.168.1.25:8001 on the phone using the actual address. The PC must
 
 ## Analyse an attempt
 
-The progress screen shows analysed video time and estimated waiting time. Playback starts at normal speed when processing finishes. Tap Play if your browser requires it. Select **Review while processing** to scrub early. The skeleton interpolates between nearby observations during playback. Overlays appear for frames that have been analysed. Uploaded videos are sampled at 10 frames per second of footage. The processing rate shows how many samples the app completes per second of elapsed time.
+Video plays at its original speed during tracking. The tracker samples the current playhead position as soon as the previous result returns, up to ten samples per second of footage. When inference takes longer, the next request uses the current frame. The overlay holds a recent result briefly and clears if tracking is stale. Seeking during analysis starts a new tracking segment and resets attempt statistics. The processing rate reports samples completed per second of elapsed time.
 
 1. Choose media, a sample or the live camera. For a clip, scrub to a clear wall frame. Select **Detect holds**.
 2. Choose a colour first. Tap holds to correct membership, mark starts and finishes, or add a missed hold by tapping opposite corners. Pinch to zoom on small targets. **Save route** downloads the selection as JSON.
@@ -92,3 +92,7 @@ The test skips when these variables are unset. For a hosted project, apply the s
 Choose the clip or camera first. Select **Add wall photos** and choose one to three photos together, then select **Detect holds**. For a clip, scrub to a clear view that overlaps the first photo before calibration. You can use any filenames. Each photo must overlap the calibration frame or an earlier accepted photo. The app reports any skipped views and keeps the accepted ones.
 
 The original frame defines hold IDs. Accepted photos can contribute additional outlines and serve as alternative tracking references when the current view stops matching. Photograph a volume or cave face from a position close to the recording angle and include surrounding wall texture. Large differences in depth or viewpoint can still misplace an outline. Inspect the replay before interpreting contacts.
+
+### Review hidden holds and possible contacts
+
+Holds retain their IDs when occluded or outside the frame. Review shows dashed outlines for occluded or uncertain holds when a projection is available. The attempt summary counts possible and unobservable limb observations separately from scored placements. **Download contact evidence (JSON)** exports timestamped hold visibility, scored contacts and possible contacts. The visibility estimate uses frame boundaries, wall alignment and torso overlap.

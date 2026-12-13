@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from threading import Lock
 from time import perf_counter
@@ -29,7 +30,7 @@ from computer_vision.contact import (
     validate_route,
 )
 from computer_vision.prepare import ROOT
-from computer_vision.registration import features, register, wall_joints
+from computer_vision.registration import features, register, surface_ids, wall_joints
 from computer_vision.wall import detect
 
 app = FastAPI(title="CruxVision")
@@ -39,6 +40,7 @@ MAX_FRAME = 8 * 1024 * 1024
 # Limit CPU contention between wall alignment, decoding, and pose preprocessing.
 cv2.setNumThreads(min(8, cv2.getNumberOfCPUs()))
 model_lock = Lock()
+wall_features = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wall-features")
 walls = OrderedDict()
 
 
@@ -125,11 +127,11 @@ async def wall(request: Request, parent: str = ""):
         raise HTTPException(503, str(exc)) from exc
 
 
-def match_view(views, image, joints, preferred=0, measured=None):
+def match_view(views, image, joints, preferred=0, measured=None, surfaces=None):
     observed = measured if measured is not None else features(image)
     for index in [preferred, *(i for i in range(len(views)) if i != preferred)]:
         reference, wall_to_view = views[index]
-        current = register(reference, image, joints, observed)
+        current = register(reference, image, joints, observed, surfaces)
         if current is not None:
             return current @ wall_to_view, index
     return None, preferred
@@ -190,6 +192,7 @@ class Attempt:
         self.used = set()
         self.off = set()
         self.endpoints = {"start": None, "finish": None}
+        self.unverified_samples = 0
 
     def extend_wall(self, image, matrix, joints, t):
         """Map newly visible wall areas back into the original coordinate system."""
@@ -261,14 +264,38 @@ class Attempt:
         h, w = image.shape[:2]
         if (w, h) != (self.wall["width"], self.wall["height"]):
             raise ValueError("Frame dimensions changed. Calibrate again.")
+        pending_features = wall_features.submit(features, image)
         with model_lock:
             joints = self.pose.read(image, t)
         self.last = t
-        matrix, self.active_view = match_view(self.views, image, joints, self.active_view)
-        added = self.extend_wall(image, matrix, joints, t)
+        surfaces = []
+        matrix, self.active_view = match_view(
+            self.views, image, joints, self.active_view, pending_features.result(), surfaces
+        )
+        secondary_ids = []
+        secondary_matrix = None
+        masks = self.masks
+        if surfaces:
+            surface = surfaces[0]
+            wall_to_view = self.views[self.active_view][1]
+            secondary_ids = surface_ids(self.masks, wall_to_view, surface)
+            if secondary_ids:
+                secondary_matrix = surface[0] @ wall_to_view
+                to_wall = np.linalg.inv(matrix) @ secondary_matrix
+                masks = WallMasks({**self.masks, **{
+                    i: np.rint(cv2.perspectiveTransform(
+                        np.float32([self.masks[i]]), to_wall
+                    )[0]).astype(np.int32) for i in secondary_ids
+                }})
+        added = self.extend_wall(image, matrix, joints, t) if not secondary_ids else []
         if matrix is None:
             self.states = {name: Limb() for name in LIMBS}
-        contacts = estimate(self.states, t, wall_joints(matrix, joints), self.masks, h)
+        masks = masks if secondary_ids else self.masks
+        visibility = hold_visibility(masks, matrix, joints, w, h)
+        contacts, possible = visible_contacts(
+            self.states, t, wall_joints(matrix, joints), masks, h, visibility
+        )
+        self.unverified_samples += sum(state in {"unknown", "possible"} for state, _ in contacts.values())
         if self.detector and self.ids is None:
             votes = {
                 name: contacts[name]
@@ -301,18 +328,68 @@ class Attempt:
                         self.endpoints[key] = t
         return {
             "added": added,
+            "secondary": {"ids": secondary_ids, "projection": secondary_matrix.flatten().tolist()}
+            if secondary_matrix is not None else None,
             "reference_index": self.active_view if matrix is not None else None,
             "projection": matrix.flatten().tolist() if matrix is not None else None,
-            "climb": self.climb.summary(),
+            "climb": {**self.climb.summary(), "unverified_samples": self.unverified_samples},
             "detection": self.detector.status() if self.detector else None,
             "joints": {i: v.tolist() for i, v in joints.items()},
             "contacts": contacts,
+            "possible_contacts": possible,
+            "visibility": visibility,
             "used": len(self.used),
             "off": sorted(self.off),
             "endpoints": self.endpoints,
             "milliseconds": round((perf_counter() - start) * 1000),
             "seconds": t,
         }
+
+
+def hold_visibility(masks, matrix, joints, width, height):
+    if matrix is None or not masks:
+        return dict.fromkeys(masks, "uncertain")
+    bounds = masks.bounds
+    top_left, bottom_right = bounds[:, :2], bounds[:, :2] + bounds[:, 2:]
+    centres = (top_left + bottom_right) / 2
+    points = np.stack((top_left, bottom_right, centres,
+                       np.column_stack((top_left[:, 0], bottom_right[:, 1])),
+                       np.column_stack((bottom_right[:, 0], top_left[:, 1]))), axis=1)
+    projected = cv2.perspectiveTransform(points.reshape(1, -1, 2), matrix).reshape(-1, 5, 2)
+    low, high = projected.min(axis=1), projected.max(axis=1)
+    size = np.array([width, height])
+    outside = np.any((high <= 0) | (low >= size), axis=1)
+    clipped = np.any((low < 0) | (high >= size), axis=1)
+    torso = [joints[i] for i in (5, 6, 12, 11) if i in joints]
+    hull = cv2.convexHull(np.float32(torso)) if len(torso) >= 3 else None
+    states = {}
+    for index, hold in enumerate(masks.ids):
+        state = "visible"
+        if outside[index]:
+            state = "out-of-frame"
+        elif hull is not None and cv2.pointPolygonTest(hull, tuple(projected[index, 2]), False) >= 0:
+            state = "occluded"
+        elif clipped[index]:
+            state = "uncertain"
+        states[hold] = state
+    return states
+
+
+def visible_contacts(states, t, joints, masks, height, visibility):
+    contacts = estimate(states, t, joints, masks, height)
+    possible = {}
+    for limb, (status, hold) in contacts.items():
+        pending = states[limb].pending
+        candidate = pending if pending is not None else hold
+        if candidate is None:
+            continue
+        evidence = visibility.get(candidate, "uncertain")
+        if status != "contact" or hold != pending or evidence != "visible":
+            contacts[limb] = ("possible", None)
+            possible[limb] = {"hold": candidate, "reason": evidence if evidence != "visible" else "unsettled"}
+            if evidence != "visible":
+                states[limb] = Limb()
+    return contacts, possible
 
 
 @app.websocket("/api/track")

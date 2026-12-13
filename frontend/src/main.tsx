@@ -9,8 +9,8 @@ type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
 type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:number[]; manual:Hold[]}
 type Detection = {recovered:boolean; candidate:string|null; confirmed:string|null; checked:number; matches:number; ambiguous:boolean}
 type Usage = {id:number; placements:number; seconds:number; limbs:Record<string,number>}
-type Climb = {status:string; started:number|null; completed:number|null; duration:number|null; holds:Usage[]; off:number[]; placements:number}
-type Result = {added?:Hold[]; projection:number[]|null; climb:Climb; detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
+type Climb = {status:string; started:number|null; completed:number|null; duration:number|null; holds:Usage[]; off:number[]; placements:number; unverified_samples?:number}
+type Result = {visibility?:Record<number,string>; possible_contacts?:Record<string,{hold:number; reason:string}>; added?:Hold[]; projection:number[]|null; secondary?:{ids:number[];projection:number[]}|null; climb:Climb; detection:Detection|null; seconds:number; joints:Record<number,Point>; contacts:Record<string,[string,number|null]>; milliseconds:number; used:number; off:number[]; endpoints:{start:number|null;finish:number|null}}
 function project([x,y]:Point, m?:number[]|null){
   if(!m)return [x,y]
   const z=m[6]*x+m[7]*y+m[8]
@@ -19,7 +19,7 @@ function project([x,y]:Point, m?:number[]|null){
 const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
 const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
 type Timing = {frame:number; seconds:number; encode_ms:number; round_trip_ms:number; server_ms:number}
-const disclaimer = 'CruxVision estimates contact from visible movement. People, volumes and wall geometry can hide holds. Extra photos can help identify the route. Contact that stays hidden throughout a recording cannot be verified.'
+const disclaimer = 'CruxVision estimates contact from visible video evidence. People, volumes and wall geometry can obscure holds. Extra photos help identify the route, but cannot confirm contact that stays hidden throughout the recording.'
 const percentile = (values:number[], q:number) => {
   if(!values.length) return 0
   const sorted=[...values].sort((a,b)=>a-b)
@@ -27,7 +27,18 @@ const percentile = (values:number[], q:number) => {
 }
 const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
 
-const clipSampleRate = 10
+const clipSampleInterval = 0.1
+const maxOverlayAge = 0.55
+
+function sampleIndex(frames:Result[],time:number){
+  let low=0, high=frames.length
+  while(low<high){
+    const mid=Math.floor((low+high)/2)
+    if(frames[mid].seconds<=time)low=mid+1
+    else high=mid
+  }
+  return low-1
+}
 
 function clock(seconds:number){
   const whole=Math.floor(Number.isFinite(seconds)?seconds:0)
@@ -54,13 +65,13 @@ function Skeleton({sample,player,frames}:{sample:Result;player:HTMLVideoElement|
       player.removeEventListener('seeked',start)
     }
   },[player])
-  const index=Math.floor(time*clipSampleRate)
+  const index=sampleIndex(frames,time)
   const before=frames[index], after=frames[index+1]
   function point(joint:number):Point|undefined{
     const observed=sample.joints[joint]
     const a=before?.joints[joint], b=after?.joints[joint]
-    if(!observed||!a||!b||Math.hypot(b[0]-a[0],b[1]-a[1])>120)return observed
-    const fraction=time*clipSampleRate-index
+    if(!observed||!a||!b||after.seconds-before.seconds>maxOverlayAge||Math.hypot(b[0]-a[0],b[1]-a[1])>120)return observed
+    const fraction=(time-before.seconds)/(after.seconds-before.seconds)
     return [a[0]+(b[0]-a[0])*fraction,a[1]+(b[1]-a[1])*fraction]
   }
   return <g stroke="#6be7ff" strokeWidth="3">{bones.map(([a,b])=>{
@@ -179,8 +190,6 @@ function App(){
   const [totals,setTotals]=useState<Result>()
   const [discovered,setDiscovered]=useState<Hold[]>([])
   const [fps,setFps]=useState(0)
-  const [preview,setPreview]=useState(false)
-  const reviewing=useRef(false)
   const [latency,setLatency]=useState<{median:number;p95:number}>()
   const [busy,setBusy]=useState('')
   const [error,setError]=useState('')
@@ -320,19 +329,18 @@ function App(){
     setCorner(undefined);setMode('route')
   }
 
-  async function track(){
+  async function track(resumeAfterSeek=false){
     const player=video.current
     if(!wall||!player||!route)return
-    const clip=kind==='video'?document.createElement('video'):undefined
-    const media=clip??player
+    const clip=kind==='video'
+    const media=player
+    connection.current?.close()
     const canvas=document.createElement('canvas')
     const token=++generation.current
     setBusy(kind==='camera'?'Tracking':'Analysing');setError('');setResult(undefined);setTotals(undefined)
-    timeline.current=[];setShowLive(true);player.pause();setFps(0)
+    timeline.current=[];setShowLive(true);setFps(0)
     setDiscovered([])
-    setPreview(false)
-    reviewing.current=false
-    if(clip)player.currentTime=0
+    if(!resumeAfterSeek)void player.play().catch(()=>{})
     setAttemptKey(k=>k+1)
     const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/track')
     connection.current=socket
@@ -345,25 +353,20 @@ function App(){
       const init=receive(socket)
       socket.send(JSON.stringify({wall_id:wall.wall_id,automatic,route:route.hold_ids.length?route:null}))
       await init
-      if(clip){
-        clip.muted=true
-        clip.playsInline=true
-        clip.preload='auto'
-        await waitForVideo(clip,'loadeddata',()=>{clip.src=player.currentSrc})
-      }
       const start=performance.now()
       let last=-1
       setFps(0);setLatency(undefined);timings.current=[]
       for(let frame=0;token===generation.current;frame++){
-        const timestamp=clip?frame/clipSampleRate:(performance.now()-start)/1000
         if(clip){
-          if(timestamp>=clip.duration)break
-          if(Math.abs(clip.currentTime-timestamp)>.001){
-            await waitForVideo(clip,'seeked',()=>{clip.currentTime=timestamp})
+          // Wait for a new playback sample. If inference runs slow, sample
+          // the current frame instead of building a queue of older frames.
+          while(token===generation.current && !player.ended &&
+            (player.seeking || player.currentTime<last+clipSampleInterval)){
+            await new Promise(resolve=>setTimeout(resolve,16))
           }
-          if(token!==generation.current)break
-        }else if(media.paused){await media.play()}
-        if(timestamp<=last)break
+          if(token!==generation.current || player.ended)break
+        }
+        const timestamp=clip?player.currentTime:(performance.now()-start)/1000
         last=timestamp
         const packet=new ArrayBuffer(8)
         new DataView(packet).setFloat64(0,timestamp,true)
@@ -381,27 +384,16 @@ function App(){
         const recent=timings.current.slice(-50).map(t=>t.round_trip_ms)
         setLatency({median:percentile(recent,.5),p95:percentile(recent,.95)})
         if(data.added?.length)setDiscovered(previous=>[...previous,...data.added!])
+        timeline.current.push({...data,climb:{...data.climb,holds:[]}})
         if(clip){
-          timeline.current.push({...data,climb:{...data.climb,holds:[]}})
-          if(reviewing.current && player.paused && !player.seeking)showFrame(player.currentTime)
+          if(!player.seeking)showFrame(player.currentTime)
         }else setResult(data)
         setFps((frame+1)*1000/Math.max(1,performance.now()-start))
         setTotals(data)
-        if(kind==='camera')await new Promise(resolve=>setTimeout(resolve,65))
-      }
-      if(clip && token===generation.current && !reviewing.current){
-        player.currentTime=0
-        showFrame(0)
-        // Mobile browsers may require a tap to start playback with sound.
-        void player.play().catch(()=>{})
       }
     }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Tracking failed.')}
     finally{
       socket.close()
-      if(clip){
-        clip.removeAttribute('src')
-        clip.load()
-      }
       if(token===generation.current){connection.current=null;setBusy('')}
     }
   }
@@ -418,21 +410,10 @@ function App(){
     return ()=>media.cancelVideoFrameCallback(id)
   },[kind,showLive,url])
 
-  function togglePreview(){
-    reviewing.current=!preview
-    setPreview(!preview)
-    video.current?.pause()
-    if(!preview)replay()
-  }
-
   function showFrame(time:number){
     const frames=timeline.current
-    const latest=frames.at(-1)
-    const index=Math.round(time*clipSampleRate)
-    const duration=video.current?.duration
-    const nearLastSample=latest && duration && latest.seconds+1/clipSampleRate>=duration
-      && time>=latest.seconds && time<=duration
-    setResult(frames[index] ?? (nearLastSample ? latest : undefined))
+    const sample=frames[sampleIndex(frames,time)]
+    setResult(sample && time-sample.seconds<=maxOverlayAge ? sample : undefined)
   }
 
   function replay(){
@@ -458,13 +439,21 @@ function App(){
       calibration:{width:wall.width,height:wall.height,holds:wall.holds.length},
       route:{automatic,hold_ids:route.hold_ids,start_ids:route.start_ids,finish_ids:route.finish_ids},
       climb:totals.climb,possible_off_route:totals.off,first_hand_contact:totals.endpoints,processed_fps:fps,
-      contacts:timeline.current.map(r=>({seconds:r.seconds,contacts:r.contacts}))}
+      contacts:timeline.current.map(r=>({seconds:r.seconds,contacts:r.contacts,possible_contacts:r.possible_contacts}))}
   }:undefined
   const exportTimings=()=>{
     const rows=timings.current.map(t=>[t.frame,t.seconds.toFixed(3),t.encode_ms.toFixed(1),t.round_trip_ms.toFixed(1),t.server_ms].join(','))
     const csv=['frame,seconds,encode_ms,round_trip_ms,server_ms',...rows].join('\n')+'\n'
     const href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
     const link=document.createElement('a');link.href=href;link.download=(kind==='camera'?'live':'clip')+'-timings.csv';link.click()
+    setTimeout(()=>URL.revokeObjectURL(href),1000)
+  }
+  const exportContacts=()=>{
+    const samples=timeline.current.map(({seconds,contacts,possible_contacts,visibility})=>({
+      seconds,contacts,possible_contacts,visibility
+    }))
+    const href=URL.createObjectURL(new Blob([JSON.stringify({climb:totals?.climb,samples},null,2)],{type:'application/json'}))
+    const link=document.createElement('a');link.href=href;link.download='contacts.json';link.click()
     setTimeout(()=>URL.revokeObjectURL(href),1000)
   }
   const exportRoute=()=>{
@@ -474,9 +463,7 @@ function App(){
     setTimeout(()=>URL.revokeObjectURL(href),1000)
   }
   const processing=busy==='Analysing'
-  const duration=video.current?.duration||0
-  const analysed=Math.min(duration,timeline.current.length/clipSampleRate)
-  const progress=duration?analysed/duration:0
+
   return <>
     <header><span className="brand"><i aria-hidden>▲</i> CRUX<span>VISION</span></span><span className="header-note">CLIMBING ANALYSIS</span></header>
     <main>
@@ -484,8 +471,8 @@ function App(){
       <div className="workspace">
         <section className="stage" aria-label="Media and wall overlay">
           {kind==='photo'&&url&&!reference&&<img ref={photo} src={url} alt="Uploaded climbing wall" onLoad={()=>setReady(true)} onError={()=>setError('This browser could not open the image.')}/>}
-          {kind!=='photo'&&(url||camera.current)&&<video ref={video} src={url||undefined} muted={kind==='camera'} autoPlay={kind==='camera'} playsInline controls={kind==='video'&&(!reference||showLive)&&(!processing||preview)}
-            hidden={!!reference&&!showLive} onLoadedData={()=>setReady(true)} onSeeking={()=>setResult(undefined)} onSeeked={replay} onTimeUpdate={replay} onError={()=>setError('This browser cannot play this video. Try an H.264 MP4.')}/>}
+          {kind!=='photo'&&(url||camera.current)&&<video ref={video} src={url||undefined} muted={kind==='camera'} autoPlay={kind==='camera'} playsInline controls={kind==='video'&&(!reference||showLive)}
+            hidden={!!reference&&!showLive} onLoadedData={()=>setReady(true)} onSeeking={()=>setResult(undefined)} onSeeked={()=>{if(processing)void track(true);else replay()}} onTimeUpdate={replay} onError={()=>setError('This browser cannot play this video. Try an H.264 MP4.')}/>}
           {reference&&!showLive&&<img src={reference} alt="Calibrated wall"/>}
           {!url&&!name&&<div className="empty"><span aria-hidden>◇</span><h2>Start with a wall view</h2><p>Choose a photo or clip with all relevant holds visible.</p></div>}
           {wall&&<svg className={showLive?'overlay passive':'overlay'} viewBox={'0 0 '+wall.width+' '+wall.height} aria-label="Climbing holds" onClick={drawHold}>
@@ -496,25 +483,17 @@ function App(){
               const start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
               const touching=showLive&&active.has(h.id)
               const stroke=touching?(outside?'#ff6458':'#e7ff70'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):showLive?'rgba(255,255,255,.32)':'transparent'
-              return <polygon key={h.id} points={h.polygon.map(pt=>project(pt,showLive?result?.projection:null).join(',')).join(' ')} stroke={stroke} fill={selected||touching?stroke:'transparent'} fillOpacity={touching?.42:.18}
+              const visibility=showLive?result?.visibility?.[h.id]:undefined
+              if(visibility==='out-of-frame')return null
+              const uncertain=visibility==='occluded'||visibility==='uncertain'
+              const projection=result?.secondary?.ids.includes(h.id)?result.secondary.projection:result?.projection
+              return <polygon key={h.id} points={h.polygon.map(pt=>project(pt,showLive?projection:null).join(',')).join(' ')} stroke={stroke} strokeDasharray={uncertain?'6 4':undefined} fill={!uncertain&&(selected||touching)?stroke:'transparent'} fillOpacity={touching?.42:.18}
                 role={showLive?undefined:'button'} aria-label={'Hold '+h.id+(start?' start':finish?' finish':'')} aria-pressed={showLive?undefined:!!selected} tabIndex={showLive?-1:0}
                 onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(h.id)}}} onClick={()=>toggle(h.id)}/>
             })}</g>
             {corner&&!showLive&&<circle cx={corner[0]} cy={corner[1]} r="6" fill="#ecff84"/>}
             {showLive&&result&&<Skeleton sample={result} player={kind==='video'?video.current:null} frames={timeline.current}/>}
           </svg>}
-          {processing&&!preview&&<div className="processing">
-            <div className="processing-panel">
-              <h2>Analysing your climb</h2>
-              <p>{clock(analysed)} / {clock(duration)} analysed</p>
-              <progress aria-label="Video analysed" max={1} value={progress}/>
-              <div className="processing-detail">
-                <span>{Math.floor(progress*100)}%</span>
-                <span>{fps>0?'About '+clock((duration-analysed)*clipSampleRate/fps)+' remaining':'Preparing tracking…'}</span>
-              </div>
-              <button onClick={togglePreview}>Review while processing</button>
-            </div>
-          </div>}
         </section>
         <aside>
           <section className="card"><h2>Source</h2><div className="row">
@@ -529,29 +508,27 @@ function App(){
             setPhotos(files);setError('');e.target.value=''
           }}/></label><p>{photos.length?photos.map(f=>f.name).join(', '):'Optional: choose up to three overlapping views of the same wall. Filenames can differ.'}</p>{!!photos.length&&<button disabled={!!busy} onClick={()=>setPhotos([])}>Clear photos</button>}</div>}
           {photoStatus&&<p role="status">{photoStatus}</p>}
+          {name&&!showLive&&<p className="notice">{disclaimer}</p>}
           {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
           <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
-          {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={running?stop:track}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
+          {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={()=>{if(running)stop();else void track()}}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
           {wall&&kind!=='photo'&&<label className="auto"><input type="checkbox" checked={automatic} disabled={running} onChange={e=>{
             setAutomatic(e.target.checked);setResult(undefined);setTotals(undefined);timeline.current=[]
           }}/> Detect route from hand contacts</label>}
           {automatic&&wall&&kind!=='photo'&&<p aria-live="polite">{totals?routeMessage:'The starting colour needs two matches among the next three distinct raised hand placements. Off-route checks wait for confirmation. Editing holds switches to manual selection.'}</p>}
           {automatic&&detection?.confirmed&&<p>Wrong colour? Select Edit wall map after analysis, choose the route colour and analyse again.</p>}
+          {showLive&&result?.visibility&&<p>{['visible','occluded','out-of-frame','uncertain'].map(state=>Object.values(result.visibility!).filter(value=>value===state).length+' '+state).join(' · ')}. Dashed outlines indicate occluded or uncertain holds.</p>}
           {showLive&&result&&<p role="status">{result.projection?'Tracking wall movement':'Wall alignment lost. Contact estimates paused until the same wall is visible again.'}</p>}
           {busy&&!processing&&<p role="status">{busy}{totals&&' · '+totals.seconds.toFixed(1)+' s analysed'}</p>}
-          {processing&&preview&&<>
-            <p>{clock(analysed)} / {clock(duration)} analysed. Overlays appear in processed sections.</p>
-            <button onClick={togglePreview}>Show progress</button>
-          </>}
+          {processing&&<p role="status">{totals?'Tracking near '+clock(totals.seconds):'Connecting to tracker…'}. Seeking starts a new tracking segment.</p>}
           {error&&<p role="alert">{error}</p>}</section>
           {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>
             <fieldset disabled={running||showLive}><label>Route colour <select value={colour} onChange={e=>{const c=e.target.value;setColour(c);setCorner(undefined);change({...route,hold_ids:holds.filter(h=>!c||h.colour===c).map(h=>h.id),start_ids:[],finish_ids:[]})}}><option value="">All holds</option>{colours.map(c=><option key={c}>{c}</option>)}</select></label>
             <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
             <p>Mark finish holds to check completion. Both hands must stay on marked finishes for one second. Timing begins on a marked start, or the first hand contact if none is marked.</p>
             <p>{mode==='add'?(corner?'Tap the opposite corner.':'Tap two corners to outline a missed hold.'):'Tap an outline to edit it. Cyan marks starts and pink marks finishes.'}</p>
-            <p className="notice">{disclaimer}</p>
             <div className="row"><button disabled={!history.length} onClick={()=>{timeline.current=[];setResult(undefined);setTotals(undefined);setRoute(history.at(-1));setHistory(history.slice(0,-1));setColour('');setCorner(undefined)}}>Undo</button><button disabled={!route.hold_ids.length} onClick={exportRoute}>Save route</button></div></fieldset></section>}
-          {totals&&(!processing||preview)&&<section className="card"><h2>Attempt review</h2>
+          {totals&&<section className="card"><h2>Attempt review</h2>
             <p role="status">{totals.climb.status}{totals.climb.off.length>0?' · Review possible off-route contacts':''}</p>
             <dl>
               <div><dt>Climb time</dt><dd>{totals.climb.duration===null?'—':totals.climb.duration.toFixed(1)+' s'}</dd></div>
@@ -567,11 +544,13 @@ function App(){
                 {totals.climb.off.includes(h.id)?' · Possible off-route':''}<br/>
                 {Object.entries(h.limbs).map(([limb,count])=>limb.replace('_',' ')+' × '+count).join(', ')}</p>)}
             </details>
-            <p>{fps.toFixed(1)} frames processed per second{kind==='video'&&' · '+clipSampleRate+' samples per video second'}</p>
+            <p>{fps.toFixed(1)} frames processed per second{kind==='video'&&' · following playback'}</p>
+            {totals.climb.unverified_samples!==undefined&&<p>{totals.climb.unverified_samples} limb observations were possible or unobservable and excluded from scoring.</p>}
+            {!running&&<button onClick={exportContacts}>Download contact evidence (JSON)</button>}
             {!running&&timings.current.length>0&&<button onClick={exportTimings}>Download timings (CSV)</button>}
             {!running&&cloudEnabled&&draft&&<SaveAttempt key={attemptKey+'-'+(session?.user.id??'')} session={session} draft={draft} onSaved={()=>setSavedCount(n=>n+1)}/>}
             <p>First hand contact · Start {totals.endpoints.start?.toFixed(1)??'—'} · Finish {totals.endpoints.finish?.toFixed(1)??'—'} (seconds)</p>
-            <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p><p className="notice">{disclaimer}</p></section>}
+            <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{result?.possible_contacts?.[limb]?('Possible #'+result.possible_contacts[limb].hold+' ('+result.possible_contacts[limb].reason+')'):id==null?(state==='unknown'?'Unobservable':state):'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p><p className="notice">{disclaimer}</p></section>}
           <Account session={session}/>
           <History key={session?.user.id} session={session} refresh={savedCount}/>
         </aside>

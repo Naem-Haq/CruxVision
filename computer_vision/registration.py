@@ -15,7 +15,7 @@ def features(image):
     return points, descriptors
 
 
-def register(reference, image, joints, current_features=None):
+def register(reference, image, joints, current_features=None, surfaces=None):
     """Return wall-to-camera homography or None when support is unreliable."""
     source, descriptors = reference
     target, current = current_features if current_features is not None else features(image)
@@ -60,7 +60,42 @@ def register(reference, image, joints, current_features=None):
     area = cv2.contourArea(projected, oriented=True)
     if not cv2.isContourConvex(projected) or not 0.1 * w * h < area < 10 * w * h:
         return None
+    if surfaces is not None:
+        primary = mask.ravel().astype(bool)
+        remaining = ~primary
+        if remaining.sum() >= 16:
+            alternate, support = cv2.findHomography(
+                src[remaining], dst[remaining], cv2.RANSAC, max(3, max(w, h) * 0.003)
+            )
+            if alternate is not None and np.isfinite(alternate).all() and support.sum() >= 14:
+                secondary = src[remaining][support.ravel().astype(bool)]
+                hull = cv2.convexHull(secondary)
+                if cv2.contourArea(hull) >= 0.018 * w * h:
+                    surfaces.append((alternate, hull, src[primary], secondary))
     return matrix
+
+
+def surface_ids(polygons, wall_to_view, surface):
+    """Only apply the second plane inside its supporting feature region."""
+    alternate, hull, primary, secondary = surface
+    ids = []
+    for hold_id, polygon in polygons.items():
+        centre = cv2.perspectiveTransform(
+            np.float32([[polygon.mean(axis=0)]]), wall_to_view
+        )[0, 0]
+        if cv2.pointPolygonTest(hull, tuple(centre), False) < 0:
+            continue
+        a = np.linalg.norm(primary - centre, axis=1)
+        b = np.linalg.norm(secondary - centre, axis=1)
+        if np.partition(b, 3)[:4].mean() < 0.8 * np.partition(a, 3)[:4].mean():
+            projected = cv2.perspectiveTransform(np.float32([polygon]), alternate @ wall_to_view)[0]
+            original_area = cv2.contourArea(cv2.perspectiveTransform(
+                np.float32([polygon]), wall_to_view
+            )[0])
+            if (np.isfinite(projected).all() and np.abs(projected).max() < 8192
+                and 0.15 * original_area < cv2.contourArea(projected) < 6 * original_area):
+                ids.append(hold_id)
+    return ids
 
 
 def wall_joints(matrix, joints):
