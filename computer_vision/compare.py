@@ -13,15 +13,16 @@ def main():
     p.add_argument("--baseline", default="yolo11s-seg.pt")
     p.add_argument("--trained", default="runs/holds/weights/best.pt")
     p.add_argument("--device", default="0")
+    p.add_argument("--split", choices=("val", "test"), default="val")
     args = p.parse_args()
-    output = ROOT / "runs/comparison"
+    output = ROOT / ("runs/comparison" if args.split == "val" else "runs/comparison-test")
     output.mkdir(parents=True, exist_ok=True)
     rows = {}
     for name, weights in [("baseline", args.baseline), ("trained", args.trained)]:
         # Treat every predicted object as a candidate hold for both models.
         metrics = YOLO(weights).val(
             data=str(OUT / "holds.yaml"),
-            split="val",
+            split=args.split,
             single_cls=True,
             imgsz=800,
             batch=4,

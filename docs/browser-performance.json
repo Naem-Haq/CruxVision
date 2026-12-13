@@ -1,0 +1,91 @@
+{
+  "hardware": "RTX 5070 Ti Laptop GPU, 12227 MiB",
+  "browser": "Headless Microsoft Edge on Windows",
+  "analysis_window_seconds": [
+    3,
+    15
+  ],
+  "runs": [
+    {
+      "name": "Public sample, desktop",
+      "source": [
+        720,
+        1280
+      ],
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "samples": 98,
+      "processed_fps": 8.17,
+      "encode_ms": {
+        "median": 11.1,
+        "p95": 14.1
+      },
+      "capture_to_result_ms": {
+        "median": 120.6,
+        "p95": 130.8
+      },
+      "server_ms": {
+        "median": 104,
+        "p95": 116
+      },
+      "playback_fps": 24.91,
+      "dropped_frames": 0
+    },
+    {
+      "name": "Handheld pan, desktop",
+      "source": [
+        478,
+        850
+      ],
+      "viewport": {
+        "width": 1366,
+        "height": 768
+      },
+      "samples": 93,
+      "processed_fps": 7.75,
+      "encode_ms": {
+        "median": 7,
+        "p95": 10.2
+      },
+      "capture_to_result_ms": {
+        "median": 130.2,
+        "p95": 139.2
+      },
+      "server_ms": {
+        "median": 120,
+        "p95": 128
+      },
+      "playback_fps": 58.96,
+      "dropped_frames": 1
+    },
+    {
+      "name": "Handheld pan, portrait viewport",
+      "source": [
+        478,
+        850
+      ],
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "samples": 98,
+      "processed_fps": 8.17,
+      "encode_ms": {
+        "median": 6.6,
+        "p95": 8.8
+      },
+      "capture_to_result_ms": {
+        "median": 120.6,
+        "p95": 134.6
+      },
+      "server_ms": {
+        "median": 112,
+        "p95": 125
+      },
+      "playback_fps": 58.96,
+      "dropped_frames": 0
+    }
+  ]
+}

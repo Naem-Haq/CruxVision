@@ -1,0 +1,98 @@
+{
+  "clips": {
+    "p2a/green": {
+      "frames": 1666,
+      "instant": {
+        "correct": 2502,
+        "predicted": 5238,
+        "annotated": 5275,
+        "precision": 0.47766323024054985,
+        "recall": 0.4743127962085308,
+        "f1": 0.4759821173784838
+      },
+      "filtered": {
+        "correct": 2734,
+        "predicted": 4426,
+        "annotated": 5275,
+        "precision": 0.6177135110709444,
+        "recall": 0.5182938388625592,
+        "f1": 0.5636532316256057
+      }
+    },
+    "p4/orange": {
+      "frames": 1250,
+      "instant": {
+        "correct": 1357,
+        "predicted": 3642,
+        "annotated": 3616,
+        "precision": 0.3725974739154311,
+        "recall": 0.3752765486725664,
+        "f1": 0.3739322127307798
+      },
+      "filtered": {
+        "correct": 1385,
+        "predicted": 3280,
+        "annotated": 3616,
+        "precision": 0.4222560975609756,
+        "recall": 0.38301991150442477,
+        "f1": 0.4016821345707657
+      }
+    },
+    "p8/orange": {
+      "frames": 985,
+      "instant": {
+        "correct": 834,
+        "predicted": 2767,
+        "annotated": 3068,
+        "precision": 0.30140946873870617,
+        "recall": 0.27183833116036504,
+        "f1": 0.2858611825192802
+      },
+      "filtered": {
+        "correct": 915,
+        "predicted": 2549,
+        "annotated": 3068,
+        "precision": 0.3589642997253825,
+        "recall": 0.2982398956975228,
+        "f1": 0.32579668862382055
+      }
+    },
+    "p5/green": {
+      "frames": 2324,
+      "instant": {
+        "correct": 2769,
+        "predicted": 6942,
+        "annotated": 7627,
+        "precision": 0.398876404494382,
+        "recall": 0.363052314147109,
+        "f1": 0.38012217722561603
+      },
+      "filtered": {
+        "correct": 2670,
+        "predicted": 6325,
+        "annotated": 7627,
+        "precision": 0.42213438735177866,
+        "recall": 0.35007211223285695,
+        "f1": 0.3827408256880734
+      }
+    }
+  },
+  "pooled": {
+    "instant": {
+      "correct": 7462,
+      "predicted": 18589,
+      "annotated": 19586,
+      "precision": 0.401420194738824,
+      "recall": 0.38098641887062185,
+      "f1": 0.39093647675180093
+    },
+    "filtered": {
+      "correct": 7704,
+      "predicted": 16580,
+      "annotated": 19586,
+      "precision": 0.4646562123039807,
+      "recall": 0.393342183192076,
+      "f1": 0.4260355029585799
+    }
+  }
+}

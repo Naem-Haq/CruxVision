@@ -1,4 +1,4 @@
-# Validation and contact checks
+# Testing and performance evaluation
 
 ## Hold segmentation
 
@@ -11,7 +11,22 @@ Run `python -m computer_vision.compare` after preparing ClimbInst and training. 
 | Mask mAP50 | 39.8% | 90.9% |
 | Mask mAP50–95 | 26.0% | 57.7% |
 
-These numbers come from a matched standalone evaluation. Batch and precision settings differ from training-time validation. The validation split helped select the checkpoint. The 50 test images remain reserved.
+These numbers come from a matched standalone evaluation. Batch and precision settings differ from training-time validation. The validation split helped select the checkpoint.
+
+Run `python -m computer_vision.compare --split test` to repeat the comparison on the held-out split. Both checkpoints used the same settings on 50 images with 3,433 annotated holds and volumes. See the [held-out metrics](held-out-segmentation.json).
+
+| Held-out metric | Original COCO | Fine-tuned |
+| --- | ---: | ---: |
+| Box precision | 51.9% | 91.7% |
+| Box recall | 54.1% | 89.4% |
+| Box mAP50 | 37.6% | 94.8% |
+| Box mAP50–95 | 29.0% | 81.7% |
+| Mask precision | 51.6% | 89.5% |
+| Mask recall | 53.8% | 86.8% |
+| Mask mAP50 | 37.3% | 91.9% |
+| Mask mAP50–95 | 26.4% | 59.3% |
+
+Mask mAP50–95 averages precision over IoU thresholds from 0.50 to 0.95. A separate mean IoU over matched masks is still pending.
 
 ## Revised contact tracking
 
@@ -33,6 +48,46 @@ To reproduce the paired scores, use the tracker at commit `44f17e6` for the orig
 
 ```powershell
 python -m computer_vision.compare_contacts runs/before runs/improved p2a/green p4/orange p8/orange p5/green
+```
+
+### Temporal filtering ablation
+
+Replay the revised pose logs against the same wall maps and labels. Both variants use the same per-frame radius and polygon distances. The filtered variant adds landmark smoothing, a movement speed gate, a short dwell before confirming contact and hysteresis when releasing a hold.
+
+| Pooled metric | Immediate assignment | Temporal filtering |
+| --- | ---: | ---: |
+| Precision | 40.1% | 46.5% |
+| Recall | 38.1% | 39.3% |
+| Exact limb and hold F1 | 39.1% | 42.6% |
+
+Filtering yielded 242 additional correct contacts and 2,009 fewer predicted contacts over 6,225 frames. See the [per-clip ablation counts](contact-filtering.json).
+
+```powershell
+python -m computer_vision.compare_filtering runs/improved p2a/green p4/orange p8/orange p5/green
+```
+
+## Browser throughput and resource use
+
+Headless Edge on Windows used a local FastAPI server and an RTX 5070 Ti Laptop GPU. We calibrated each recording, started analysis during native-rate playback and measured steady-state results from video time 3 to 15 seconds. The browser measured capture-to-result latency through WebSocket response receipt. Frame drops came from the video element's playback counters. See the [browser measurements](browser-performance.json).
+
+| Source and viewport | Playback FPS | Dropped video frames | Tracking samples/s | Median capture-to-result | p95 capture-to-result |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public sample, desktop | 24.91 | 0 | 8.17 | 120.6 ms | 130.8 ms |
+| Handheld pan, desktop | 58.96 | 1 | 7.75 | 130.2 ms | 139.2 ms |
+| Same handheld clip, 390 × 844 viewport | 58.96 | 0 | 8.17 | 120.6 ms | 134.6 ms |
+
+All three runs met the 200 ms latency target at p95. All fell short of the 15 tracking samples/s target. The uploaded-video scheduler currently requests up to 10 samples per video second. The portrait viewport used the same desktop browser and hardware. Results for physical phones, live cameras and remote connections remain unmeasured.
+
+An independent headless run processed 100 frames of the handheld clip in 12.68 seconds after warm-up, sampling input timestamps at 10 Hz. Twelve one-second resource samples showed peak process CPU usage of 292.8% relative to one core and peak process RSS of 1,849 MiB. GPU utilization peaked at 28% and allocated VRAM at 4,362 MiB. GPU readings cover the whole NVIDIA device, including other processes. See the [resource samples](resource-performance.json).
+
+## Regression coverage and remaining evaluation
+
+The Python suite passed 32 tests, the Node route suite passed two tests, and the production frontend built successfully. Regression cases cover known wall transforms, rejection of weak matches, occluded contacts, and route completion. The handheld runs show how well the browser kept up with playback. Per-frame alignment error, hold identity across camera moves, fast-motion contact accuracy and per-hold colour accuracy still need independently annotated examples.
+
+```powershell
+python -m unittest discover
+node --test computer_vision/route.test.cjs
+npm --prefix frontend run build
 ```
 
 ## Original contact pilot (before tracker changes)

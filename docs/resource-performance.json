@@ -1,0 +1,79 @@
+{
+  "case": "Handheld moving camera 1, same-process headless tracking, 10 Hz sampled input",
+  "frames": 100,
+  "wall_seconds": 12.68,
+  "samples": [
+    {
+      "cpu_percent_one_core": 172.5,
+      "rss_mib": 1758.2,
+      "gpu_percent_device": 3,
+      "vram_mib_device": 4342
+    },
+    {
+      "cpu_percent_one_core": 183.6,
+      "rss_mib": 1844.6,
+      "gpu_percent_device": 3,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 216.4,
+      "rss_mib": 1816.4,
+      "gpu_percent_device": 3,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 217.7,
+      "rss_mib": 1823.7,
+      "gpu_percent_device": 0,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 224.9,
+      "rss_mib": 1762.6,
+      "gpu_percent_device": 0,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 180.6,
+      "rss_mib": 1849.2,
+      "gpu_percent_device": 1,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 157.4,
+      "rss_mib": 1810.4,
+      "gpu_percent_device": 3,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 166.1,
+      "rss_mib": 1809.2,
+      "gpu_percent_device": 13,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 221.1,
+      "rss_mib": 1766.7,
+      "gpu_percent_device": 1,
+      "vram_mib_device": 4362
+    },
+    {
+      "cpu_percent_one_core": 226.4,
+      "rss_mib": 1817.4,
+      "gpu_percent_device": 14,
+      "vram_mib_device": 4346
+    },
+    {
+      "cpu_percent_one_core": 292.8,
+      "rss_mib": 1782.3,
+      "gpu_percent_device": 28,
+      "vram_mib_device": 4345
+    },
+    {
+      "cpu_percent_one_core": 241.1,
+      "rss_mib": 1765.3,
+      "gpu_percent_device": 19,
+      "vram_mib_device": 4345
+    }
+  ]
+}
