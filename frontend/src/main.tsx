@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
 import {Account, History, SaveAttempt, cloudEnabled, useSession} from './cloud'
+import {nextHold} from './recommendation'
 
 type Point = [number, number]
 type Hold = {first_seen?:number; id:number; colour:string; polygon:Point[]}
@@ -230,7 +231,7 @@ function App(){
   const running=busy==='Tracking' || busy==='Analysing'
   const holds=wall ? [...wall.holds,...(route?.manual??[])] : []
   const visibleHolds=showLive&&result ? [...holds,...discovered.filter(h=>(h.first_seen??0)<=result.seconds)] : holds
-  const active=new Set(Object.values(result?.contacts??{}).map(([,id])=>id))
+  const active=new Set(Object.values(result?.contacts??{}).flatMap(([state,id])=>state==='contact'&&id!=null?[id]:[]))
   const colours=[...new Set(wall?.holds.map(h=>h.colour)??[])].sort()
 
   useEffect(()=>()=>{if(url.startsWith('blob:')) URL.revokeObjectURL(url)},[url])
@@ -530,6 +531,23 @@ function App(){
   }
   const detection=totals?.detection
   const inferred=showLive && automatic ? result?.detection?.confirmed : null
+  const selectedRoute=!!route && (showLive&&automatic
+    ? !!inferred
+    : !!colour || route.hold_ids.length<holds.length || !!route.start_ids.length)
+  const hands=Object.entries(result?.contacts??{}).flatMap(([limb,[state,id]])=>
+    limb.endsWith('_hand')&&state==='contact'&&id!=null?[id]:[])
+  const suggestionOrigin=showLive?hands:route?.start_ids??[]
+  const suggested=wall&&route&&selectedRoute&&suggestionOrigin.length&&(!showLive||result?.projection)
+    ? nextHold(visibleHolds.flatMap(hold=>{
+        if(!(inferred?hold.colour===inferred:route.hold_ids.includes(hold.id)))return []
+        if(showLive && result?.visibility?.[hold.id]!=='visible')return []
+        const projection=result?.secondary?.ids.includes(hold.id)?result.secondary.projection:result?.projection
+        const points=hold.polygon.map(point=>project(point,showLive?projection:null))
+        const centre:Point=[points.reduce((sum,p)=>sum+p[0],0)/points.length,points.reduce((sum,p)=>sum+p[1],0)/points.length]
+        if(!centre.every(Number.isFinite)||centre[0]<0||centre[0]>=wall.width||centre[1]<0||centre[1]>=wall.height)return []
+        return [{id:hold.id,centre}]
+      }),suggestionOrigin,route.finish_ids,Math.min(wall.width,wall.height)*.24,active)
+    : undefined
   const routeMessage=detection?.ambiguous
     ? 'Mixed contacts. Waiting for stronger evidence from distinct hand holds. You can also select manually.'
     : detection?.confirmed
@@ -591,12 +609,12 @@ function App(){
               const outside=automatic?!!inferred && !selected && !['unknown','manual'].includes(h.colour):!selected && !!route?.hold_ids.length
               const start=route?.start_ids.includes(h.id), finish=route?.finish_ids.includes(h.id)
               const touching=showLive&&active.has(h.id)
-              const stroke=touching?(outside?'#ff6458':'#e7ff70'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):showLive?'rgba(255,255,255,.32)':'transparent'
+              const stroke=suggested===h.id?'#fff':touching?(outside?'#ff6458':'#e7ff70'):start?'#65f0f3':finish?'#ff8bcf':selected?(pigments[h.colour]??'#bdff80'):showLive?'rgba(255,255,255,.32)':'transparent'
               const visibility=showLive?result?.visibility?.[h.id]:undefined
               if(visibility==='out-of-frame')return null
               const uncertain=visibility==='occluded'||visibility==='uncertain'
               const projection=result?.secondary?.ids.includes(h.id)?result.secondary.projection:result?.projection
-              return <polygon key={h.id} points={h.polygon.map(pt=>project(pt,showLive?projection:null).join(',')).join(' ')} stroke={stroke} strokeDasharray={uncertain?'6 4':undefined} fill={!uncertain&&(selected||touching)?stroke:'transparent'} fillOpacity={touching?.42:.18}
+              return <polygon key={h.id} data-suggested={suggested===h.id||undefined} points={h.polygon.map(pt=>project(pt,showLive?projection:null).join(',')).join(' ')} stroke={stroke} strokeWidth={suggested===h.id?5:undefined} strokeDasharray={uncertain?'6 4':undefined} fill={!uncertain&&(selected||touching)?stroke:'transparent'} fillOpacity={touching?.42:.18}
                 role={showLive?undefined:'button'} aria-label={'Hold '+h.id+(start?' start':finish?' finish':'')} aria-pressed={showLive?undefined:!!selected} tabIndex={showLive?-1:0}
                 onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(h.id)}}} onClick={()=>toggle(h.id)}/>
             })}</g>
@@ -641,6 +659,9 @@ function App(){
           {processing&&<p role="status">{totals?'Tracking near '+clock(totals.seconds):'Connecting to tracker…'}. Seeking starts a new tracking segment.</p>}
           {error&&<p role="alert">{error}</p>}</section>
           {wall&&route&&<section className="card"><h2>Route editor <small>{route.hold_ids.length} / {holds.length} holds</small></h2>
+            <p>{suggested!==undefined?<>Suggested next hold <strong>#{suggested}</strong> · white outline. Based on image distance.</>
+              :selectedRoute?(suggestionOrigin.length?'No nearby next hold found.':showLive?'Waiting for a visible hand placement on the route.':'Mark a start hold to get a next-hold suggestion.')
+              :'Select a route for next-hold suggestions.'}</p>
             <fieldset disabled={running||showLive}><label>Route colour <select value={colour} onChange={e=>{const c=e.target.value;setColour(c);setCorner(undefined);change({...route,hold_ids:holds.filter(h=>!c||h.colour===c).map(h=>h.id),start_ids:[],finish_ids:[]})}}><option value="">All holds</option>{colours.map(c=><option key={c}>{c}</option>)}</select></label>
             <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
             <p>Mark finish holds to check completion. Both hands must stay on marked finishes for one second. Timing begins on a marked start, or the first hand contact if none is marked.</p>
