@@ -8,6 +8,24 @@ from .registration import features, register, wall_joints
 
 
 class RegistrationTests(unittest.TestCase):
+    def test_photo_search_uses_later_overlapping_frame(self):
+        from unittest.mock import patch
+        from webapp.main import search_references
+
+        scene = np.random.default_rng(16).integers(0, 256, (360, 1000, 3), dtype=np.uint8)
+        opening, bridge, photo = [scene[:, x:x + 480] for x in (0, 250, 500)]
+        wall = {"width": 480, "height": 360, "wall_id": "test", "holds": []}
+        views = [(features(opening), np.eye(3))]
+        self.assertIsNone(register(views[0][0], photo, {}))
+        with patch("webapp.main.segmenter"), patch("webapp.main.detect", return_value=[]):
+            _, updated, matches = search_references(
+                wall, views, [cv2.imencode(".png", photo)[1].tobytes()],
+                [cv2.imencode(".png", frame)[1].tobytes() for frame in (opening, bridge)],
+            )
+        self.assertEqual(matches, [1])
+        projected = cv2.perspectiveTransform(np.float32([[[550, 170]]]), updated[1][1])
+        np.testing.assert_allclose(projected[0, 0], [50, 170], atol=2)
+
     def test_overlapping_photo_recovers_hold_after_pan(self):
         from unittest.mock import patch
         from fastapi import HTTPException

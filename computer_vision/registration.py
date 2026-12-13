@@ -4,18 +4,18 @@ import cv2
 import numpy as np
 
 
-def features(image):
+def features(image, max_side=960, limit=1400):
     h, w = image.shape[:2]
-    scale = min(1, 960 / max(h, w))
+    scale = min(1, max_side / max(h, w))
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     if scale < 1:
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    keys, descriptors = cv2.SIFT_create(nfeatures=1400).detectAndCompute(gray, None)
+    keys, descriptors = cv2.SIFT_create(nfeatures=limit).detectAndCompute(gray, None)
     points = np.float32([k.pt for k in keys]).reshape(-1, 2) / scale
     return points, descriptors
 
 
-def register(reference, image, joints, current_features=None, surfaces=None):
+def register(reference, image, joints, current_features=None, surfaces=None, inliers=None):
     """Return wall-to-camera homography or None when support is unreliable."""
     source, descriptors = reference
     target, current = current_features if current_features is not None else features(image)
@@ -72,6 +72,8 @@ def register(reference, image, joints, current_features=None, surfaces=None):
                 hull = cv2.convexHull(secondary)
                 if cv2.contourArea(hull) >= 0.018 * w * h:
                     surfaces.append((alternate, hull, src[primary], secondary))
+    if inliers is not None:
+        inliers.append(int(mask.sum()))
     return matrix
 
 

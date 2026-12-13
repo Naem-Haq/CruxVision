@@ -6,6 +6,8 @@ import {Account, History, SaveAttempt, cloudEnabled, useSession} from './cloud'
 type Point = [number, number]
 type Hold = {first_seen?:number; id:number; colour:string; polygon:Point[]}
 type Wall = {wall_id:string; width:number; height:number; holds:Hold[]}
+type WallPhoto = {name:string;body:Blob}
+type PhotoSearch = {wall:Wall;matches:(number|null)[]}
 type Route = {wall_id:string; hold_ids:number[]; start_ids:number[]; finish_ids:number[]; manual:Hold[]}
 type Detection = {recovered:boolean; candidate:string|null; confirmed:string|null; checked:number; matches:number; ambiguous:boolean}
 type Usage = {id:number; placements:number; seconds:number; limbs:Record<string,number>}
@@ -126,6 +128,20 @@ function waitForVideo(media:HTMLVideoElement, event:'loadeddata'|'seeked', actio
   })
 }
 
+async function searchWallPhotos(wallId:string,photos:WallPhoto[],frames:Blob[]):Promise<PhotoSearch>{
+  const parts:BlobPart[]=[]
+  for(const body of [...photos.map(photo=>photo.body),...frames]){
+    const length=new ArrayBuffer(4)
+    new DataView(length).setUint32(0,body.size,true)
+    parts.push(length,body)
+  }
+  const response=await fetch('/api/wall/search?parent='+encodeURIComponent(wallId)+'&photos='+photos.length,
+    {method:'POST',body:new Blob(parts)})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.detail)
+  return data
+}
+
 // A blurred opening frame gives too few repeatable wall features.
 // Preserve a frame explicitly selected by scrubbing.
 async function openingReference(video:HTMLVideoElement){
@@ -179,6 +195,9 @@ function App(){
   const [reference,setReference]=useState('')
   const [photos,setPhotos]=useState<File[]>([])
   const [photoStatus,setPhotoStatus]=useState('')
+  const [unmatchedPhotos,setUnmatchedPhotos]=useState<WallPhoto[]>([])
+  const [matchedPhotos,setMatchedPhotos]=useState<string[]>([])
+  const [pickingFrame,setPickingFrame]=useState(false)
   const [wall,setWall]=useState<Wall>()
   const [route,setRoute]=useState<Route>()
   const [automatic,setAutomatic]=useState(true)
@@ -228,6 +247,7 @@ function App(){
 
   function reset(){
     setPhotos([]);setPhotoStatus('')
+    setUnmatchedPhotos([]);setMatchedPhotos([]);setPickingFrame(false)
     mediaGeneration.current++
     stop()
     camera.current?.getTracks().forEach(track=>track.stop())
@@ -278,23 +298,112 @@ function App(){
       let data=await response.json()
       if(token!==generation.current)return
       if(!response.ok) throw Error(data.detail)
-      const skipped:string[]=[]
+      let pending:WallPhoto[]=[]
       for(const file of photos){
-        setBusy('Aligning '+file.name)
-        const body=await referencePhoto(file,data.width,data.height)
+        setBusy('Preparing '+file.name)
+        pending.push({name:file.name,body:await referencePhoto(file,data.width,data.height)})
         if(token!==generation.current)return
-        const extra=await fetch('/api/wall?parent='+encodeURIComponent(data.wall_id),{method:'POST',body})
-        const updated=await extra.json()
-        if(token!==generation.current)return
-        if(extra.status===422){skipped.push(file.name);continue}
-        if(!extra.ok)throw Error(updated.detail)
-        data=updated
       }
-      setPhotoStatus(photos.length ? (photos.length-skipped.length)+' of '+photos.length+' wall photos aligned.'+(skipped.length?' Insufficient overlap: '+skipped.join(', ')+'. Tracking uses the available views.':'') : '')
+      let alignedFrames:string[]=[]
+      const duration=source instanceof HTMLVideoElement ? source.duration : 0
+      if(kind==='video' && pending.length && Number.isFinite(duration) && duration>0){
+        const scan=document.createElement('video')
+        scan.muted=true
+        scan.preload='auto'
+        const canvas=document.createElement('canvas')
+        const count=Math.min(24,Math.max(3,Math.ceil(duration)))
+        const times=Array.from({length:count},(_,i)=>duration*(i+.5)/count)
+        const frames:Blob[]=[]
+        try{
+          await waitForVideo(scan,'loadeddata',()=>{scan.src=(source as HTMLVideoElement).currentSrc})
+          for(let index=0;index<times.length;index++){
+            if(token!==generation.current)return
+            setBusy('Checking video frame '+(index+1)+' of '+times.length)
+            await waitForVideo(scan,'seeked',()=>{scan.currentTime=times[index]})
+            frames.push(await jpeg(scan,canvas,.82))
+          }
+        }finally{
+          scan.removeAttribute('src');scan.load()
+        }
+        if(token!==generation.current)return
+        setBusy('Matching photos to video')
+        const search=await searchWallPhotos(data.wall_id,pending,frames)
+        if(token!==generation.current)return
+        data=search.wall
+        alignedFrames=pending.flatMap((item,index)=>{
+          const match=search.matches[index]
+          return match==null?[]:[item.name+' ('+(match===-1?'reference view':clock(times[match]))+')']
+        })
+        pending=pending.filter((_,index)=>search.matches[index]==null)
+      }else while(pending.length){
+        const unmatched:typeof pending=[]
+        for(const item of pending){
+          setBusy('Aligning '+item.name)
+          const extra=await fetch('/api/wall?parent='+encodeURIComponent(data.wall_id),{method:'POST',body:item.body})
+          const updated=await extra.json()
+          if(token!==generation.current)return
+          if(extra.status===422){unmatched.push(item);continue}
+          if(!extra.ok)throw Error(updated.detail)
+          data=updated
+        }
+        const madeProgress=unmatched.length<pending.length
+        pending=unmatched
+        if(!madeProgress)break
+      }
+      setMatchedPhotos(alignedFrames);setUnmatchedPhotos(pending);setPickingFrame(false)
+      updatePhotoStatus(pending,alignedFrames)
       setAutomatic(kind!=='photo');setWall(data);setRoute(blank(data));setHistory([]);setColour('');setCorner(undefined)
       setReference(URL.createObjectURL(frame));setShowLive(false);setResult(undefined);setTotals(undefined);timeline.current=[]
       setMode(data.holds.length ? 'route' : 'add')
     }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Calibration failed.')}
+    finally{if(token===generation.current)setBusy('')}
+  }
+
+  function updatePhotoStatus(pending:WallPhoto[],matched:string[]){
+    setPhotoStatus(photos.length ? (photos.length-pending.length)+' of '+photos.length+' wall photos aligned.'
+      +(matched.length?' Matched: '+matched.join(', ')+'.':'')
+      +(pending.length?' No reliable match for '+pending.map(item=>item.name).join(', ')+'.':'') : '')
+  }
+
+  async function retryPhotos(){
+    const player=video.current
+    if(!player||!wall||!route||!unmatchedPhotos.length||player.seeking)return
+    const token=++generation.current
+    player.pause()
+    const time=player.currentTime
+    setError('');setBusy('Retrying unmatched photos')
+    try{
+      const frame=await jpeg(player)
+      if(token!==generation.current)return
+      const search=await searchWallPhotos(wall.wall_id,unmatchedPhotos,[frame])
+      if(token!==generation.current)return
+      const pending=unmatchedPhotos.filter((_,index)=>search.matches[index]==null)
+      const matched=[...matchedPhotos,...unmatchedPhotos.flatMap((item,index)=>{
+        const match=search.matches[index]
+        return match==null?[]:[item.name+' ('+(match===-1?'reference view':clock(time))+')']
+      })]
+      setMatchedPhotos(matched);setUnmatchedPhotos(pending)
+      updatePhotoStatus(pending,matched)
+      if(search.wall.wall_id===wall.wall_id){
+        setError('This frame did not align the remaining photos. Try another frame showing the same wall section.')
+        return
+      }
+      const addedIds=new Set(search.wall.holds.map(hold=>hold.id))
+      let nextId=Math.max(0,...addedIds,...route.manual.map(hold=>hold.id))+1
+      const reassigned=new Map<number,number>()
+      const manual=route.manual.map(hold=>{
+        if(!addedIds.has(hold.id))return hold
+        const id=nextId++
+        reassigned.set(hold.id,id)
+        return {...hold,id}
+      })
+      const remap=(ids:number[])=>ids.map(id=>reassigned.get(id)??id)
+      setWall(search.wall)
+      setRoute({...route,wall_id:search.wall.wall_id,manual,hold_ids:remap(route.hold_ids),
+        start_ids:remap(route.start_ids),finish_ids:remap(route.finish_ids)})
+      setHistory([]);setDiscovered([]);timeline.current=[];setResult(undefined);setTotals(undefined)
+      if(!pending.length){setPickingFrame(false);setShowLive(false)}
+    }catch(e){if(token===generation.current)setError(e instanceof Error?e.message:'Could not retry the photos.')}
     finally{if(token===generation.current)setBusy('')}
   }
 
@@ -400,7 +509,7 @@ function App(){
 
   useEffect(()=>{
     const media=video.current
-    if(kind!=='video'||!showLive||!media?.requestVideoFrameCallback)return
+    if(kind!=='video'||!showLive||pickingFrame||!media?.requestVideoFrameCallback)return
     let id:number
     const sync=(_:number,frame:VideoFrameCallbackMetadata)=>{
       if(!media.seeking)showFrame(frame.mediaTime)
@@ -408,7 +517,7 @@ function App(){
     }
     id=media.requestVideoFrameCallback(sync)
     return ()=>media.cancelVideoFrameCallback(id)
-  },[kind,showLive,url])
+  },[kind,showLive,pickingFrame,url])
 
   function showFrame(time:number){
     const frames=timeline.current
@@ -417,7 +526,7 @@ function App(){
   }
 
   function replay(){
-    if(kind==='video'&&showLive&&video.current)showFrame(video.current.currentTime)
+    if(kind==='video'&&showLive&&!pickingFrame&&video.current)showFrame(video.current.currentTime)
   }
   const detection=totals?.detection
   const inferred=showLive && automatic ? result?.detection?.confirmed : null
@@ -508,10 +617,19 @@ function App(){
             setPhotos(files);setError('');e.target.value=''
           }}/></label><p>{photos.length?photos.map(f=>f.name).join(', '):'Optional: choose up to three overlapping views of the same wall. Filenames can differ.'}</p>{!!photos.length&&<button disabled={!!busy} onClick={()=>setPhotos([])}>Clear photos</button>}</div>}
           {photoStatus&&<p role="status">{photoStatus}</p>}
+          {kind==='video'&&wall&&unmatchedPhotos.length>0&&(!pickingFrame
+            ? <button disabled={!!busy} onClick={()=>{
+                video.current?.pause();setPickingFrame(true);setShowLive(true);setResult(undefined);setError('')
+              }}>Pick a frame and retry</button>
+            : <div>
+                <p>Scrub to a clear view of the same wall section as the unmatched photos.</p>
+                <button className="primary" disabled={!!busy} onClick={retryPhotos}>Retry unmatched photos</button>
+                <button disabled={!!busy} onClick={()=>{setPickingFrame(false);setShowLive(false);setError('')}}>Cancel retry</button>
+              </div>)}
           {name&&!showLive&&<p className="notice">{disclaimer}</p>}
-          {reference&&kind!=='photo'&&!running&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
-          <button className="primary" disabled={!ready||!!busy||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
-          {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={!!busy&&!running} onClick={()=>{if(running)stop();else void track()}}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
+          {reference&&kind!=='photo'&&!running&&!pickingFrame&&<button onClick={()=>{setShowLive(!showLive);setCorner(undefined)}}>{showLive?'Edit wall map':'Show video'}</button>}
+          <button className="primary" disabled={!ready||!!busy||pickingFrame||!!reference&&!showLive} onClick={calibrate}>Detect holds</button>
+          {kind!=='photo'&&wall&&<button className={running?'':'primary'} disabled={pickingFrame||!!busy&&!running} onClick={()=>{if(running)stop();else void track()}}>{running?'Stop analysis':kind==='camera'?'Track live':'Analyse clip'}</button>}
           {wall&&kind!=='photo'&&<label className="auto"><input type="checkbox" checked={automatic} disabled={running} onChange={e=>{
             setAutomatic(e.target.checked);setResult(undefined);setTotals(undefined);timeline.current=[]
           }}/> Detect route from hand contacts</label>}

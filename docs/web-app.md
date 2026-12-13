@@ -89,10 +89,12 @@ The test skips when these variables are unset. For a hosted project, apply the s
 
 ### Optional wall photos for video and camera tracking
 
-Choose the clip or camera first. Select **Add wall photos** and choose one to three photos together, then select **Detect holds**. For a clip, scrub to a clear view that overlaps the first photo before calibration. You can use any filenames. Each photo must overlap the calibration frame or an earlier accepted photo. The app reports any skipped views and keeps the accepted ones.
+Choose the clip or camera first. Select **Add wall photos** and choose one to three photos together, then select **Detect holds**. For uploaded clips, CruxVision samples up to 24 frames across the recording and picks a frame with strong feature support for each photo. It shows the matched timestamp when a sampled frame is used. You can use any filenames. A match also needs a reliable path back to the existing wall map so hold IDs stay consistent. The app reports any skipped views and keeps the accepted ones.
 
 The original frame defines hold IDs. Accepted photos can contribute additional outlines and serve as alternative tracking references when the current view stops matching. Photograph a volume or cave face from a position close to the recording angle and include surrounding wall texture. Large differences in depth or viewpoint can still misplace an outline. Inspect the replay before interpreting contacts.
 
 ### Review hidden holds and possible contacts
 
 Holds retain their IDs when occluded or outside the frame. Review shows dashed outlines for occluded or uncertain holds when a projection is available. The attempt summary counts possible and unobservable limb observations separately from scored placements. **Download contact evidence (JSON)** exports timestamped hold visibility, scored contacts and possible contacts. The visibility estimate uses frame boundaries, wall alignment and torso overlap.
+
+If an automatic match fails, select **Pick a frame and retry**, scrub to a clear view of that wall section, and select **Retry unmatched photos**. This keeps the original wall map, the photos already aligned and your route selection.

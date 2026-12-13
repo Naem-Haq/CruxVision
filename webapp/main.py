@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import struct
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -116,11 +117,50 @@ async def wall(request: Request, parent: str = ""):
         else:
             result, base = await run_in_threadpool(calibrate, bytes(data))
             reference = [(base, np.eye(3))]
-        walls[result["wall_id"]] = (result, reference)
-        walls.move_to_end(result["wall_id"])
-        if len(walls) > 24:
-            walls.popitem(last=False)
-        return result
+        return cache_wall(result, reference)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+def cache_wall(result, reference):
+    wall_id = result["wall_id"]
+    walls[wall_id] = (result, reference)
+    walls.move_to_end(wall_id)
+    if len(walls) > 24:
+        walls.popitem(last=False)
+    return result
+
+
+@app.post("/api/wall/search")
+async def search_wall(request: Request, parent: str, photos: int):
+    previous = walls.get(parent)
+    if previous is None:
+        raise HTTPException(404, "Wall calibration expired. Detect holds again.")
+    if not 1 <= photos <= 3:
+        raise HTTPException(400, "Choose one to three wall photos.")
+    payload = bytearray()
+    async for chunk in request.stream():
+        payload.extend(chunk)
+        if len(payload) > 32 * 1024 * 1024:
+            raise HTTPException(413, "The calibration search is too large.")
+    entries = []
+    offset = 0
+    while offset + 4 <= len(payload) and len(entries) < photos + 24:
+        size = struct.unpack_from("<I", payload, offset)[0]
+        offset += 4
+        if not 0 < size <= MAX_FRAME or offset + size > len(payload):
+            raise HTTPException(400, "Invalid calibration image.")
+        entries.append(bytes(payload[offset:offset + size]))
+        offset += size
+    if offset != len(payload) or len(entries) <= photos:
+        raise HTTPException(400, "Invalid calibration search.")
+    try:
+        result, views, matches = await run_in_threadpool(
+            search_references, *previous, entries[:photos], entries[photos:]
+        )
+        return {"wall": cache_wall(result, views), "matches": matches}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except FileNotFoundError as exc:
@@ -146,7 +186,62 @@ def add_reference(wall, views, data):
     observed = features(image)
     matrix, _ = match_view(views, image, {}, measured=observed)
     if matrix is None:
+        # Matching a still photo can benefit from more detail than continuous
+        # video tracking can afford. Keep the lightweight live descriptors.
+        detailed = features(image, max_side=1600, limit=3000)
+        matrix, _ = match_view(views, image, {}, measured=detailed)
+    if matrix is None:
         raise HTTPException(422, "Insufficient overlap with the calibrated wall.")
+    return merge_reference(wall, views, data, image, observed, matrix)
+
+
+def search_references(wall, views, photos, frames):
+    frame_features = []
+    shape = (wall["height"], wall["width"])
+    for data in frames:
+        frame = decode(data)
+        if frame.shape[:2] != shape:
+            raise ValueError("Video frame dimensions changed during calibration.")
+        frame_features.append((frame, features(frame)))
+    pending = {}
+    for index, data in enumerate(photos):
+        image = decode(data)
+        if image.shape[:2] != shape:
+            raise ValueError("Reference photos must use the calibration canvas dimensions.")
+        pending[index] = (image, features(image))
+    matches = [None] * len(photos)
+    options = [(reference, matrix, -1) for reference, matrix in views]
+    while pending:
+        linked = list(options)
+        for index, (frame, measured) in enumerate(frame_features):
+            matrix, _ = match_view(views, frame, {}, measured=measured)
+            if matrix is not None:
+                linked.append((measured, matrix, index))
+        accepted = []
+        for index, (image, observed) in pending.items():
+            best = None
+            for detailed in (False, True):
+                measured = features(image, max_side=1600, limit=3000) if detailed else observed
+                for reference, wall_to_frame, frame_index in linked:
+                    inliers = []
+                    photo_transform = register(reference, image, {}, measured, inliers=inliers)
+                    if photo_transform is not None and (best is None or inliers[0] > best[0]):
+                        best = (inliers[0], frame_index, photo_transform @ wall_to_frame)
+                if best is not None:
+                    break
+            if best is not None:
+                _, matches[index], transform = best
+                wall, views = merge_reference(wall, views, photos[index], image, observed, transform)
+                options.append((observed, transform, -1))
+                accepted.append(index)
+        if not accepted:
+            break
+        for index in accepted:
+            del pending[index]
+    return wall, views, matches
+
+
+def merge_reference(wall, views, data, image, observed, matrix):
     inverse = np.linalg.inv(matrix)
     holds = list(wall["holds"])
     outlines = [np.int32(h["polygon"]) for h in holds]
