@@ -1,0 +1,25 @@
+{
+  "canvas": [360, 640],
+  "photo": "green 5a wall.jpeg",
+  "clips": [
+    {
+      "suffix": "Moving camera) #1.mp4",
+      "anchors": {
+        "white-wall black crescent": {"0": [98, 211], "34": [85, 303], "68": [87, 432], "101": [95, 506]},
+        "green-wall bright pink hold": {"0": [342, 312], "34": [326, 403], "68": [337, 540]},
+        "green-wall lower pink hold": {"0": [257, 353], "34": [242, 445], "68": [249, 587]},
+        "green-wall black crescent": {"0": [325, 376], "34": [310, 467], "68": [337, 615]}
+      }
+    },
+    {
+      "suffix": "Moving camera) #2.mp4",
+      "anchors": {
+        "white-wall black crescent": {"0": [57, 321], "31": [57, 321], "61": [56, 321], "92": [57, 321]},
+        "white-wall low yellow hold": {"0": [89, 549], "31": [89, 549], "61": [89, 549], "92": [89, 549]},
+        "green-wall large pink hold": {"0": [305, 515], "31": [305, 515], "61": [305, 515], "92": [305, 515]},
+        "green-wall upper blue hold": {"0": [337, 114], "31": [337, 114], "61": [337, 114], "92": [337, 114]},
+        "white-wall gray volume bolt": {"0": [234, 213], "31": [234, 213], "92": [234, 213]}
+      }
+    }
+  ]
+}

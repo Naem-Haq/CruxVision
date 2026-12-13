@@ -29,6 +29,36 @@ class InstantContact:
         return "free", None
 
 
+def contact_subsets(rows, poses, truth, height):
+    """Split labelled contacts by annotated occlusion and estimated limb speed."""
+    occluded = np.zeros_like(truth, dtype=bool)
+    for label, _, _, ranges in rows:
+        limb = ["lh", "rh", "lf", "rf"].index(label[:2].lower())
+        for interval in ranges.split(","):
+            if interval.strip():
+                start, _, end = interval.strip().partition("-")
+                occluded[limb, int(start) : int(end or start) + 1] = True
+    fast = np.zeros_like(truth, dtype=bool)
+    measured = np.zeros_like(truth, dtype=bool)
+    for index, (first, second) in enumerate(zip(poses, poses[1:]), start=1):
+        elapsed = second["seconds"] - first["seconds"]
+        if elapsed <= 0:
+            continue
+        for limb, joint in enumerate(("9", "10", "15", "16")):
+            if joint in first["joints"] and joint in second["joints"]:
+                displacement = np.subtract(second["joints"][joint], first["joints"][joint])
+                fast[limb, index] = np.linalg.norm(displacement) >= 0.30 * height * elapsed
+                measured[limb, index] = True
+    labelled = truth >= 0
+    return {
+        "occluded": labelled & occluded,
+        "visible": labelled & ~occluded,
+        "fast_proxy": labelled & fast,
+        "slower_proxy": labelled & measured & ~fast,
+        "unmeasurable_speed": labelled & ~measured,
+    }
+
+
 def compare(attempt, clip, archive):
     wall = json.loads((attempt / "wall.json").read_text())
     with zipfile.ZipFile(archive) as source:
@@ -39,6 +69,7 @@ def compare(attempt, clip, archive):
     if [pose["frame"] for pose in poses] != list(range(frames)):
         raise ValueError(f"{clip} does not have one logged pose record per frame")
     truth = annotations(rows, frames, len(boxes))
+    subsets = contact_subsets(rows, poses, truth, wall["height"])
     mapping = match(wall["holds"], boxes)
     masks = WallMasks({hold["id"]: np.int32(hold["polygon"]) for hold in wall["holds"]})
     results = {}
@@ -53,6 +84,10 @@ def compare(attempt, clip, archive):
                 if hold is not None:
                     predicted[limb, index] = mapping.get(hold, -3)
         results[label] = score(predicted, truth)
+        results[label]["contact_subsets"] = {
+            name: {"correct": int(((predicted == truth) & mask).sum()), "annotated": int(mask.sum())}
+            for name, mask in subsets.items()
+        }
     return {"frames": frames, **results}
 
 
@@ -75,7 +110,17 @@ def main():
             "precision": tp / max(1, predicted),
             "recall": tp / max(1, annotated),
             "f1": 2 * tp / max(1, predicted + annotated),
+            "contact_subsets": {},
         }
+        for name in next(iter(clips.values()))[label]["contact_subsets"]:
+            subset_counts = {
+                key: sum(clip[label]["contact_subsets"][name][key] for clip in clips.values())
+                for key in ("correct", "annotated")
+            }
+            pooled[label]["contact_subsets"][name] = {
+                **subset_counts,
+                "recall": subset_counts["correct"] / max(1, subset_counts["annotated"]),
+            }
     print(json.dumps({"clips": clips, "pooled": pooled}, indent=2))
 
 

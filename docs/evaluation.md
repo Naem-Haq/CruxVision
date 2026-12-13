@@ -26,7 +26,37 @@ Run `python -m computer_vision.compare --split test` to repeat the comparison on
 | Mask mAP50 | 37.3% | 91.9% |
 | Mask mAP50–95 | 26.4% | 59.3% |
 
-Mask mAP50–95 averages precision over IoU thresholds from 0.50 to 0.95. A separate mean IoU over matched masks is still pending.
+Mask mAP50–95 averages precision over IoU thresholds from 0.50 to 0.95. The separate [mask-overlap check](mask-overlap.json) filters predictions at confidence 0.25, then greedily pairs masks one-to-one from highest IoU down to 0.50. It also averages over all ground-truth masks, assigning zero to missed masks.
+
+| Mask overlap on the same 3,433 annotations | Original COCO | Fine-tuned |
+| --- | ---: | ---: |
+| Candidate masks | 109 | 3,725 |
+| Matched masks | 76 | 3,108 |
+| Mean IoU among matches | 91.7% | 81.5% |
+| Mean IoU over all reference masks, including misses | 2.0% | 73.8% |
+
+The generic checkpoint's high matched-only IoU is based on 2.2% of the references. The fine-tuned model matches 90.5%.
+
+~~~powershell
+python -m computer_vision.compare --split test --mask-iou
+~~~
+
+## Hold colour and lighting
+
+We sampled 64 annotated hold polygons from the Kaggle Indoor Climbing Gym Hold Segmentation archive using seed 6524, then assigned colour by visually inspecting the masked crops before running the classifier. We scored the 32 crops with a clear or supported label from 12 photographs. The [label file](colour-evaluation-labels.csv) retains the excluded crops as blank labels. Using dataset-provided masks isolates colour classification. The sample is small and may overlap with source images used by ClimbInst. It measures classification on these masks rather than end-to-end route identification.
+
+| Lighting condition | Correct | Accuracy |
+| --- | ---: | ---: |
+| Original photographs | 28 / 32 | 87.5% |
+| Digitally darkened | 27 / 32 | 84.4% |
+| Simulated warm cast | 22 / 32 | 68.8% |
+| Simulated cool cast | 23 / 32 | 71.9% |
+
+The sole purple sample was classified as pink on the original image, and both white samples were misclassified. These numbers do not estimate per-class accuracy reliably. The [confusion counts and BGR multipliers](colour-evaluation.json) record the lighting experiment.
+
+~~~powershell
+python -m computer_vision.evaluate_colours
+~~~
 
 ## Revised contact tracking
 
@@ -62,6 +92,16 @@ Replay the revised pose logs against the same wall maps and labels. Both variant
 
 Filtering yielded 242 additional correct contacts and 2,009 fewer predicted contacts over 6,225 frames. See the [per-clip ablation counts](contact-filtering.json).
 
+| Labelled contact subset | Limb-frames | Immediate recall | Filtered recall |
+| --- | ---: | ---: | ---: |
+| Annotated as occluded | 5,062 | 22.1% | 21.7% |
+| Outside annotated occlusion | 14,524 | 43.7% | 45.5% |
+| Higher estimated speed | 798 | 21.1% | 28.3% |
+| Lower estimated speed | 17,190 | 42.1% | 43.5% |
+| Speed unavailable | 1,598 | 3.9% | 0.0% |
+
+Speed is a proxy from adjacent tracked wrist or ankle positions. The higher-speed subset requires displacement of at least 0.30 image heights per second. Jitter can enter that subset and missing joints are counted separately. These are recall measurements on reference contacts. The replay evaluates the contact filter and does not apply the web app's uncertainty policy.
+
 ```powershell
 python -m computer_vision.compare_filtering runs/improved p2a/green p4/orange p8/orange p5/green
 ```
@@ -80,9 +120,24 @@ All three runs met the 200 ms latency target at p95. All fell short of the 15 tr
 
 An independent headless run processed 100 frames of the handheld clip in 12.68 seconds after warm-up, sampling input timestamps at 10 Hz. Twelve one-second resource samples showed peak process CPU usage of 292.8% relative to one core and peak process RSS of 1,849 MiB. GPU utilization peaked at 28% and allocated VRAM at 4,362 MiB. GPU readings cover the whole NVIDIA device, including other processes. See the [resource samples](resource-performance.json).
 
+## Handheld registration
+
+We recorded these clips on our own gym wall at a different venue from The Way Up. We labelled the same visible landmarks in the opening frame and three later frames of each moving-camera clip, for 23 correspondences at 360 × 640. We checked marker crops visually before scoring. The primary homography was fit from SIFT features. Separate reference conditions used the opening frame alone, the opening frame with an aligned photo as fallback, and the same photo as the preferred reference. The 42.6% contact F1 applies to the annotated The Way Up clips.
+
+| Recording | Opening median / max | Photo fallback median / max | Photo preferred median / max |
+| --- | ---: | ---: | ---: |
+| Moving camera 1, nine correspondences | 1.55 / 9.49 px | 1.55 / 9.49 px | 3.87 / 8.13 px |
+| Moving camera 2, 14 correspondences | 0.29 / 1.20 px | 0.29 / 1.20 px | 0.65 / 4.59 px |
+
+The opening frame registered at every sampled timestamp, so fallback never switched to the photo. The second recording had almost no apparent camera motion at the sampled timestamps. Subpixel results are below the precision of manual annotation and should be read as roughly one pixel or less. This sparse check measures primary-plane point error. Full hold identity switches and limb contacts require separate labels. See the [landmark labels](handheld-anchor-labels.json) and [per-frame measurements](handheld-registration.json).
+
+~~~powershell
+python -m computer_vision.evaluate_registration
+~~~
+
 ## Regression coverage and remaining evaluation
 
-The Python suite passed 32 tests, the Node route suite passed two tests, and the production frontend built successfully. Regression cases cover known wall transforms, rejection of weak matches, occluded contacts, and route completion. The handheld runs show how well the browser kept up with playback. Per-frame alignment error, hold identity across camera moves, fast-motion contact accuracy and per-hold colour accuracy still need independently annotated examples.
+The Python suite passed 32 tests, the Node route suite passed two tests, and the production frontend built successfully. Regression cases cover known wall transforms, rejection of weak matches, occluded contacts, and route completion. Remaining validation needs a physical phone, independently labelled handheld contacts and hold IDs, and a timed multi-view recovery test under real occlusion.
 
 ```powershell
 python -m unittest discover

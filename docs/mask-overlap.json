@@ -1,0 +1,50 @@
+{
+  "baseline": {
+    "weights": "yolo11s-seg.pt",
+    "metrics": {
+      "metrics/precision(B)": 0.5187046342825238,
+      "metrics/recall(B)": 0.5412175939411593,
+      "metrics/mAP50(B)": 0.37579042641738186,
+      "metrics/mAP50-95(B)": 0.2903320947500988,
+      "metrics/precision(M)": 0.5156337241764377,
+      "metrics/recall(M)": 0.538013399359161,
+      "metrics/mAP50(M)": 0.37270400660686764,
+      "metrics/mAP50-95(M)": 0.2637933554941335,
+      "fitness": 0.5541254502442323
+    },
+    "inference_ms": 8.75795000000835,
+    "mask_overlap": {
+      "confidence_floor": 0.25,
+      "match_iou_floor": 0.5,
+      "reference_masks": 3433,
+      "candidate_masks": 109,
+      "matched_masks": 76,
+      "matched_mean_iou": 0.91691192514018,
+      "reference_mean_iou_including_misses": 0.02029866190231683
+    }
+  },
+  "trained": {
+    "weights": "runs/holds/weights/best.pt",
+    "metrics": {
+      "metrics/precision(B)": 0.9166618866797858,
+      "metrics/recall(B)": 0.8939143654549709,
+      "metrics/mAP50(B)": 0.9479017537489708,
+      "metrics/mAP50-95(B)": 0.8169781561657571,
+      "metrics/precision(M)": 0.8949337725286444,
+      "metrics/recall(M)": 0.8684043847097423,
+      "metrics/mAP50(M)": 0.9191152076860345,
+      "metrics/mAP50-95(M)": 0.5927518332965389,
+      "fitness": 1.409729989462296
+    },
+    "inference_ms": 4.135501999999178,
+    "mask_overlap": {
+      "confidence_floor": 0.25,
+      "match_iou_floor": 0.5,
+      "reference_masks": 3433,
+      "candidate_masks": 3725,
+      "matched_masks": 3108,
+      "matched_mean_iou": 0.8152199011473429,
+      "reference_mean_iou_including_misses": 0.738043534158445
+    }
+  }
+}

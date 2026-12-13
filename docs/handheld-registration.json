@@ -1,0 +1,227 @@
+{
+  "canvas": [
+    360,
+    640
+  ],
+  "clips": [
+    {
+      "clip": "Moving camera) #1.mp4",
+      "photo_aligned": true,
+      "modes": {
+        "opening_only": {
+          "frames_registered": 3,
+          "anchors_scored": 9,
+          "median_error_px": 1.5466231483682742,
+          "max_error_px": 9.488525047091212,
+          "samples": {
+            "34": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.793774856857144,
+                "green-wall bright pink hold": 1.241489899783678,
+                "green-wall lower pink hold": 1.3398705771216963,
+                "green-wall black crescent": 0.9818302177898507
+              }
+            },
+            "68": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.1773781314989564,
+                "green-wall bright pink hold": 1.5466231483682742,
+                "green-wall lower pink hold": 1.720848259842645,
+                "green-wall black crescent": 9.488525047091212
+              }
+            },
+            "101": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 3.6224682618368087
+              }
+            }
+          }
+        },
+        "opening_with_photo_fallback": {
+          "frames_registered": 3,
+          "anchors_scored": 9,
+          "median_error_px": 1.5466231483682742,
+          "max_error_px": 9.488525047091212,
+          "samples": {
+            "34": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.793774856857144,
+                "green-wall bright pink hold": 1.241489899783678,
+                "green-wall lower pink hold": 1.3398705771216963,
+                "green-wall black crescent": 0.9818302177898507
+              }
+            },
+            "68": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.1773781314989564,
+                "green-wall bright pink hold": 1.5466231483682742,
+                "green-wall lower pink hold": 1.720848259842645,
+                "green-wall black crescent": 9.488525047091212
+              }
+            },
+            "101": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 3.6224682618368087
+              }
+            }
+          }
+        },
+        "photo_preferred": {
+          "frames_registered": 3,
+          "anchors_scored": 9,
+          "median_error_px": 3.86986346031092,
+          "max_error_px": 8.128885966193282,
+          "samples": {
+            "34": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 1.8074690764805514,
+                "green-wall bright pink hold": 4.367513755535189,
+                "green-wall lower pink hold": 2.9903355458076573,
+                "green-wall black crescent": 2.1218299819601323
+              }
+            },
+            "68": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 1.4261851735521582,
+                "green-wall bright pink hold": 7.9681063590784325,
+                "green-wall lower pink hold": 8.128885966193282,
+                "green-wall black crescent": 6.458645307412515
+              }
+            },
+            "101": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 3.86986346031092
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "clip": "Moving camera) #2.mp4",
+      "photo_aligned": true,
+      "modes": {
+        "opening_only": {
+          "frames_registered": 3,
+          "anchors_scored": 14,
+          "median_error_px": 0.2927693556957639,
+          "max_error_px": 1.1988141543676927,
+          "samples": {
+            "31": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 0.19941395340332957,
+                "white-wall low yellow hold": 0.24861457406927662,
+                "green-wall large pink hold": 0.16174294813609555,
+                "green-wall upper blue hold": 0.10650260530690214,
+                "white-wall gray volume bolt": 0.13718737685457624
+              }
+            },
+            "61": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.1988141543676927,
+                "white-wall low yellow hold": 0.2901834777008543,
+                "green-wall large pink hold": 0.18983553850993973,
+                "green-wall upper blue hold": 0.31776233722874603
+              }
+            },
+            "92": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 0.4492616835711114,
+                "white-wall low yellow hold": 0.38750832810039987,
+                "green-wall large pink hold": 0.29535523369067357,
+                "green-wall upper blue hold": 0.37487769398608883,
+                "white-wall gray volume bolt": 0.39233700205717115
+              }
+            }
+          }
+        },
+        "opening_with_photo_fallback": {
+          "frames_registered": 3,
+          "anchors_scored": 14,
+          "median_error_px": 0.2927693556957639,
+          "max_error_px": 1.1988141543676927,
+          "samples": {
+            "31": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 0.19941395340332957,
+                "white-wall low yellow hold": 0.24861457406927662,
+                "green-wall large pink hold": 0.16174294813609555,
+                "green-wall upper blue hold": 0.10650260530690214,
+                "white-wall gray volume bolt": 0.13718737685457624
+              }
+            },
+            "61": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 1.1988141543676927,
+                "white-wall low yellow hold": 0.2901834777008543,
+                "green-wall large pink hold": 0.18983553850993973,
+                "green-wall upper blue hold": 0.31776233722874603
+              }
+            },
+            "92": {
+              "reference_index": 0,
+              "errors_px": {
+                "white-wall black crescent": 0.4492616835711114,
+                "white-wall low yellow hold": 0.38750832810039987,
+                "green-wall large pink hold": 0.29535523369067357,
+                "green-wall upper blue hold": 0.37487769398608883,
+                "white-wall gray volume bolt": 0.39233700205717115
+              }
+            }
+          }
+        },
+        "photo_preferred": {
+          "frames_registered": 3,
+          "anchors_scored": 14,
+          "median_error_px": 0.65183276644927,
+          "max_error_px": 4.587681804953622,
+          "samples": {
+            "31": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 0.4500118502924995,
+                "white-wall low yellow hold": 0.1146266053876864,
+                "green-wall large pink hold": 1.4637569417150595,
+                "green-wall upper blue hold": 0.6856988966873835,
+                "white-wall gray volume bolt": 0.32855610470505253
+              }
+            },
+            "61": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 1.6680854512230145,
+                "white-wall low yellow hold": 0.6180893964875742,
+                "green-wall large pink hold": 0.6604638941723728,
+                "green-wall upper blue hold": 0.572203028155421
+              }
+            },
+            "92": {
+              "reference_index": 1,
+              "errors_px": {
+                "white-wall black crescent": 0.9376297350691132,
+                "white-wall low yellow hold": 4.587681804953622,
+                "green-wall large pink hold": 3.2331814033497146,
+                "green-wall upper blue hold": 0.6432016387261671,
+                "white-wall gray volume bolt": 0.2668061069975926
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -8,7 +8,29 @@
         "annotated": 5275,
         "precision": 0.47766323024054985,
         "recall": 0.4743127962085308,
-        "f1": 0.4759821173784838
+        "f1": 0.4759821173784838,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 347,
+            "annotated": 1078
+          },
+          "visible": {
+            "correct": 2155,
+            "annotated": 4197
+          },
+          "fast_proxy": {
+            "correct": 97,
+            "annotated": 398
+          },
+          "slower_proxy": {
+            "correct": 2381,
+            "annotated": 4683
+          },
+          "unmeasurable_speed": {
+            "correct": 24,
+            "annotated": 194
+          }
+        }
       },
       "filtered": {
         "correct": 2734,
@@ -16,7 +38,29 @@
         "annotated": 5275,
         "precision": 0.6177135110709444,
         "recall": 0.5182938388625592,
-        "f1": 0.5636532316256057
+        "f1": 0.5636532316256057,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 369,
+            "annotated": 1078
+          },
+          "visible": {
+            "correct": 2365,
+            "annotated": 4197
+          },
+          "fast_proxy": {
+            "correct": 140,
+            "annotated": 398
+          },
+          "slower_proxy": {
+            "correct": 2594,
+            "annotated": 4683
+          },
+          "unmeasurable_speed": {
+            "correct": 0,
+            "annotated": 194
+          }
+        }
       }
     },
     "p4/orange": {
@@ -27,7 +71,29 @@
         "annotated": 3616,
         "precision": 0.3725974739154311,
         "recall": 0.3752765486725664,
-        "f1": 0.3739322127307798
+        "f1": 0.3739322127307798,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 235,
+            "annotated": 1150
+          },
+          "visible": {
+            "correct": 1122,
+            "annotated": 2466
+          },
+          "fast_proxy": {
+            "correct": 19,
+            "annotated": 89
+          },
+          "slower_proxy": {
+            "correct": 1322,
+            "annotated": 3164
+          },
+          "unmeasurable_speed": {
+            "correct": 16,
+            "annotated": 363
+          }
+        }
       },
       "filtered": {
         "correct": 1385,
@@ -35,7 +101,29 @@
         "annotated": 3616,
         "precision": 0.4222560975609756,
         "recall": 0.38301991150442477,
-        "f1": 0.4016821345707657
+        "f1": 0.4016821345707657,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 206,
+            "annotated": 1150
+          },
+          "visible": {
+            "correct": 1179,
+            "annotated": 2466
+          },
+          "fast_proxy": {
+            "correct": 25,
+            "annotated": 89
+          },
+          "slower_proxy": {
+            "correct": 1360,
+            "annotated": 3164
+          },
+          "unmeasurable_speed": {
+            "correct": 0,
+            "annotated": 363
+          }
+        }
       }
     },
     "p8/orange": {
@@ -46,7 +134,29 @@
         "annotated": 3068,
         "precision": 0.30140946873870617,
         "recall": 0.27183833116036504,
-        "f1": 0.2858611825192802
+        "f1": 0.2858611825192802,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 275,
+            "annotated": 1119
+          },
+          "visible": {
+            "correct": 559,
+            "annotated": 1949
+          },
+          "fast_proxy": {
+            "correct": 3,
+            "annotated": 36
+          },
+          "slower_proxy": {
+            "correct": 829,
+            "annotated": 2795
+          },
+          "unmeasurable_speed": {
+            "correct": 2,
+            "annotated": 237
+          }
+        }
       },
       "filtered": {
         "correct": 915,
@@ -54,7 +164,29 @@
         "annotated": 3068,
         "precision": 0.3589642997253825,
         "recall": 0.2982398956975228,
-        "f1": 0.32579668862382055
+        "f1": 0.32579668862382055,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 267,
+            "annotated": 1119
+          },
+          "visible": {
+            "correct": 648,
+            "annotated": 1949
+          },
+          "fast_proxy": {
+            "correct": 2,
+            "annotated": 36
+          },
+          "slower_proxy": {
+            "correct": 913,
+            "annotated": 2795
+          },
+          "unmeasurable_speed": {
+            "correct": 0,
+            "annotated": 237
+          }
+        }
       }
     },
     "p5/green": {
@@ -65,7 +197,29 @@
         "annotated": 7627,
         "precision": 0.398876404494382,
         "recall": 0.363052314147109,
-        "f1": 0.38012217722561603
+        "f1": 0.38012217722561603,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 261,
+            "annotated": 1715
+          },
+          "visible": {
+            "correct": 2508,
+            "annotated": 5912
+          },
+          "fast_proxy": {
+            "correct": 49,
+            "annotated": 275
+          },
+          "slower_proxy": {
+            "correct": 2700,
+            "annotated": 6548
+          },
+          "unmeasurable_speed": {
+            "correct": 20,
+            "annotated": 804
+          }
+        }
       },
       "filtered": {
         "correct": 2670,
@@ -73,7 +227,29 @@
         "annotated": 7627,
         "precision": 0.42213438735177866,
         "recall": 0.35007211223285695,
-        "f1": 0.3827408256880734
+        "f1": 0.3827408256880734,
+        "contact_subsets": {
+          "occluded": {
+            "correct": 256,
+            "annotated": 1715
+          },
+          "visible": {
+            "correct": 2414,
+            "annotated": 5912
+          },
+          "fast_proxy": {
+            "correct": 59,
+            "annotated": 275
+          },
+          "slower_proxy": {
+            "correct": 2611,
+            "annotated": 6548
+          },
+          "unmeasurable_speed": {
+            "correct": 0,
+            "annotated": 804
+          }
+        }
       }
     }
   },
@@ -84,7 +260,34 @@
       "annotated": 19586,
       "precision": 0.401420194738824,
       "recall": 0.38098641887062185,
-      "f1": 0.39093647675180093
+      "f1": 0.39093647675180093,
+      "contact_subsets": {
+        "occluded": {
+          "correct": 1118,
+          "annotated": 5062,
+          "recall": 0.22086131963650732
+        },
+        "visible": {
+          "correct": 6344,
+          "annotated": 14524,
+          "recall": 0.436794271550537
+        },
+        "fast_proxy": {
+          "correct": 168,
+          "annotated": 798,
+          "recall": 0.21052631578947367
+        },
+        "slower_proxy": {
+          "correct": 7232,
+          "annotated": 17190,
+          "recall": 0.42070971495055265
+        },
+        "unmeasurable_speed": {
+          "correct": 62,
+          "annotated": 1598,
+          "recall": 0.03879849812265332
+        }
+      }
     },
     "filtered": {
       "correct": 7704,
@@ -92,7 +295,34 @@
       "annotated": 19586,
       "precision": 0.4646562123039807,
       "recall": 0.393342183192076,
-      "f1": 0.4260355029585799
+      "f1": 0.4260355029585799,
+      "contact_subsets": {
+        "occluded": {
+          "correct": 1098,
+          "annotated": 5062,
+          "recall": 0.21691031212959305
+        },
+        "visible": {
+          "correct": 6606,
+          "annotated": 14524,
+          "recall": 0.45483337923437067
+        },
+        "fast_proxy": {
+          "correct": 226,
+          "annotated": 798,
+          "recall": 0.2832080200501253
+        },
+        "slower_proxy": {
+          "correct": 7478,
+          "annotated": 17190,
+          "recall": 0.4350203606748109
+        },
+        "unmeasurable_speed": {
+          "correct": 0,
+          "annotated": 1598,
+          "recall": 0.0
+        }
+      }
     }
   }
 }
