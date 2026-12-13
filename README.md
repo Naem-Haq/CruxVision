@@ -4,7 +4,7 @@
 
 CruxVision is a computer vision web application designed to identify indoor bouldering routes, track climber movement in real time, and analyse climbing performance. The project aims to turn ordinary climbing footage into an interactive analysis experience without specialised sensors or climbing equipment.
 
-[Open the desktop and mobile setup guide](docs/web-app.md) · [Python vision tools](docs/local-vision.md) · [Validation results](docs/evaluation.md)
+[JJ’s web UI, hosting and database guide](docs/jj-web-handover.md) · [Open the desktop and mobile setup guide](docs/web-app.md) · [Python vision tools](docs/local-vision.md) · [Validation results](docs/evaluation.md) · [Own Clips checks](docs/own-clips-results.md)
 
 ## December 13 deliverable
 
