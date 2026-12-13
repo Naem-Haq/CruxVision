@@ -1,0 +1,19 @@
+# systemd unit for one CruxVision origin. Copy to
+# /etc/systemd/system/cruxvision.service and replace climb.example.org with the
+# real hostname. Keep one worker: calibrated wall maps live in process memory.
+[Unit]
+Description=CruxVision
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=crux
+WorkingDirectory=/srv/cruxvision
+Environment=CRUX_HOSTS=127.0.0.1,climb.example.org
+EnvironmentFile=-/etc/cruxvision.env
+ExecStart=/srv/cruxvision/.venv/bin/python -m uvicorn webapp.main:app --host 127.0.0.1 --port 8000 --workers 1 --ws-max-size 8388616
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

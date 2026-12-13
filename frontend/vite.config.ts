@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': {target: 'http://127.0.0.1:8000', ws: true},
+      '/api': {target: process.env.CRUX_API ?? 'http://127.0.0.1:8000', ws: true},
     },
   },
 })

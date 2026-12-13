@@ -9,3 +9,4 @@ node_modules
 
 /frontend/.env*
 !/frontend/.env.example
+.env*.local

@@ -1,0 +1,6 @@
+# Caddy obtains the HTTPS certificate, forwards the original Host header and
+# upgrades WebSockets. Put an access gateway in front before public use: the
+# app has no login or inference quota. Replace climb.example.org.
+climb.example.org {
+	reverse_proxy 127.0.0.1:8000
+}

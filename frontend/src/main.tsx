@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
+import {Account, History, SaveAttempt, cloudEnabled, useSession} from './cloud'
 
 type Point = [number, number]
 type Hold = {first_seen?:number; id:number; colour:string; polygon:Point[]}
@@ -17,6 +18,13 @@ function project([x,y]:Point, m?:number[]|null){
 }
 const bones = [[5,6],[5,7],[7,9],[6,8],[8,10],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
 const pigments: Record<string,string> = {red:'#ff5757',orange:'#ffa046',yellow:'#f3df63',green:'#98d56e',cyan:'#66e4e6',blue:'#7b9bff',purple:'#bd8bff',pink:'#ff8bcf',black:'#222',grey:'#aaa',white:'#fafafa'}
+type Timing = {frame:number; seconds:number; encode_ms:number; round_trip_ms:number; server_ms:number}
+const disclaimer = 'CruxVision estimates contact from visible movement. People, volumes and wall geometry can hide holds. Extra photos can help identify the route. Contact that stays hidden throughout a recording cannot be verified.'
+const percentile = (values:number[], q:number) => {
+  if(!values.length) return 0
+  const sorted=[...values].sort((a,b)=>a-b)
+  return sorted[Math.min(sorted.length-1,Math.floor(q*sorted.length))]
+}
 const blank = (wall:Wall):Route => ({wall_id:wall.wall_id, hold_ids:wall.holds.map(h=>h.id),start_ids:[],finish_ids:[],manual:[]})
 
 const clipSampleRate = 10
@@ -156,16 +164,22 @@ function App(){
   const [fps,setFps]=useState(0)
   const [preview,setPreview]=useState(false)
   const reviewing=useRef(false)
+  const [latency,setLatency]=useState<{median:number;p95:number}>()
   const [busy,setBusy]=useState('')
   const [error,setError]=useState('')
   const [name,setName]=useState('')
   const [ready,setReady]=useState(false)
   const [showLive,setShowLive]=useState(false)
+  const session=useSession()
+  const [attemptKey,setAttemptKey]=useState(0)
+  const [savedCount,setSavedCount]=useState(0)
   const video=useRef<HTMLVideoElement>(null)
   const photo=useRef<HTMLImageElement>(null)
   const camera=useRef<MediaStream|null>(null)
   const connection=useRef<WebSocket|null>(null)
   const timeline=useRef<Result[]>([])
+  // Client-side timings for the latest analysis, used for the latency benchmark.
+  const timings=useRef<Timing[]>([])
   const generation=useRef(0)
   const mediaGeneration=useRef(0)
   const running=busy==='Tracking' || busy==='Analysing'
@@ -288,6 +302,7 @@ function App(){
     setPreview(false)
     reviewing.current=false
     if(clip)player.currentTime=0
+    setAttemptKey(k=>k+1)
     const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/track')
     connection.current=socket
     try{
@@ -307,6 +322,7 @@ function App(){
       }
       const start=performance.now()
       let last=-1
+      setFps(0);setLatency(undefined);timings.current=[]
       for(let frame=0;token===generation.current;frame++){
         const timestamp=clip?frame/clipSampleRate:(performance.now()-start)/1000
         if(clip){
@@ -320,12 +336,19 @@ function App(){
         last=timestamp
         const packet=new ArrayBuffer(8)
         new DataView(packet).setFloat64(0,timestamp,true)
+        const captured=performance.now()
         const image=await jpeg(media,canvas,.86)
+        const encoded=performance.now()
         if(token!==generation.current)break
         const next=receive(socket)
         socket.send(new Blob([packet,image]))
         const data=await next
+        // Capture-to-result time: JPEG encoding, upload, inference and the reply.
+        const roundTrip=performance.now()-captured
         if(token!==generation.current)break
+        timings.current.push({frame,seconds:timestamp,encode_ms:encoded-captured,round_trip_ms:roundTrip,server_ms:data.milliseconds})
+        const recent=timings.current.slice(-50).map(t=>t.round_trip_ms)
+        setLatency({median:percentile(recent,.5),p95:percentile(recent,.95)})
         if(data.added?.length)setDiscovered(previous=>[...previous,...data.added!])
         if(clip){
           timeline.current.push({...data,climb:{...data.climb,holds:[]}})
@@ -393,6 +416,26 @@ function App(){
       : detection?.candidate
         ? 'Possible '+detection.candidate+' route · '+detection.matches+' of 2 matches from '+detection.checked+' follow-up holds'
         : 'Waiting for a steady starting hand contact.'
+  // Summary offered for saving once an analysis stops. Duration keeps null when
+  // timing never started. The contact timeline keeps unknown limb states.
+  const draft=cloudEnabled&&!running&&totals&&wall&&route?{
+    title:(name||'Attempt')+' · '+new Date().toLocaleDateString(),
+    route_colour:automatic?(detection?.confirmed??null):(colour||null),
+    duration_seconds:totals.climb.duration,
+    completed:totals.climb.completed!==null,
+    summary:{source:'browser',certified:false,media:kind,
+      calibration:{width:wall.width,height:wall.height,holds:wall.holds.length},
+      route:{automatic,hold_ids:route.hold_ids,start_ids:route.start_ids,finish_ids:route.finish_ids},
+      climb:totals.climb,possible_off_route:totals.off,first_hand_contact:totals.endpoints,processed_fps:fps,
+      contacts:timeline.current.map(r=>({seconds:r.seconds,contacts:r.contacts}))}
+  }:undefined
+  const exportTimings=()=>{
+    const rows=timings.current.map(t=>[t.frame,t.seconds.toFixed(3),t.encode_ms.toFixed(1),t.round_trip_ms.toFixed(1),t.server_ms].join(','))
+    const csv=['frame,seconds,encode_ms,round_trip_ms,server_ms',...rows].join('\n')+'\n'
+    const href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+    const link=document.createElement('a');link.href=href;link.download=(kind==='camera'?'live':'clip')+'-timings.csv';link.click()
+    setTimeout(()=>URL.revokeObjectURL(href),1000)
+  }
   const exportRoute=()=>{
     if(!route)return
     const href=URL.createObjectURL(new Blob([JSON.stringify(route,null,2)],{type:'application/json'}))
@@ -469,6 +512,7 @@ function App(){
             <label>Edit mode <select value={mode} onChange={e=>{setMode(e.target.value);setCorner(undefined)}}><option value="route">Route membership</option><option value="start">Start holds</option><option value="finish">Finish holds</option><option value="add">Add missed hold</option></select></label>
             <p>Mark finish holds to check completion. Both hands must stay on marked finishes for one second. Timing begins on a marked start, or the first hand contact if none is marked.</p>
             <p>{mode==='add'?(corner?'Tap the opposite corner.':'Tap two corners to outline a missed hold.'):'Tap an outline to edit it. Cyan marks starts and pink marks finishes.'}</p>
+            <p className="notice">{disclaimer}</p>
             <div className="row"><button disabled={!history.length} onClick={()=>{timeline.current=[];setResult(undefined);setTotals(undefined);setRoute(history.at(-1));setHistory(history.slice(0,-1));setColour('');setCorner(undefined)}}>Undo</button><button disabled={!route.hold_ids.length} onClick={exportRoute}>Save route</button></div></fieldset></section>}
           {totals&&(!processing||preview)&&<section className="card"><h2>Attempt review</h2>
             <p role="status">{totals.climb.status}{totals.climb.off.length>0?' · Review possible off-route contacts':''}</p>
@@ -477,7 +521,8 @@ function App(){
               <div><dt>Unique holds</dt><dd>{totals.climb.holds.length}</dd></div>
               <div><dt>Placements</dt><dd>{totals.climb.placements}</dd></div>
               <div><dt>Possible off-route</dt><dd>{(automatic?!!detection?.confirmed:!!route?.hold_ids.length)?totals.climb.off.length:'—'}</dd></div>
-              <div><dt>Frame processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div>
+              <div><dt>Server processing</dt><dd>{result?.milliseconds??totals.milliseconds} ms</dd></div>
+              <div><dt>Capture to result</dt><dd>{latency?latency.median.toFixed(0)+' ms':'—'}</dd></div>
               <div><dt>Finish timestamp</dt><dd>{totals.climb.completed===null?'—':totals.climb.completed.toFixed(1)+' s'}</dd></div>
             </dl>
             <details><summary>Hold usage ({totals.climb.holds.length})</summary>
@@ -486,8 +531,12 @@ function App(){
                 {Object.entries(h.limbs).map(([limb,count])=>limb.replace('_',' ')+' × '+count).join(', ')}</p>)}
             </details>
             <p>{fps.toFixed(1)} frames processed per second{kind==='video'&&' · '+clipSampleRate+' samples per video second'}</p>
+            {!running&&timings.current.length>0&&<button onClick={exportTimings}>Download timings (CSV)</button>}
+            {!running&&cloudEnabled&&draft&&<SaveAttempt key={attemptKey+'-'+(session?.user.id??'')} session={session} draft={draft} onSaved={()=>setSavedCount(n=>n+1)}/>}
             <p>First hand contact · Start {totals.endpoints.start?.toFixed(1)??'—'} · Finish {totals.endpoints.finish?.toFixed(1)??'—'} (seconds)</p>
-            <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p></section>}
+            <ul>{Object.entries(result?.contacts??{}).map(([limb,[state,id]])=><li key={limb}>{limb.replace('_',' ')} <strong>{id==null?state:'#'+id}</strong></li>)}</ul><p>Review estimated contacts against the footage.</p><p className="notice">{disclaimer}</p></section>}
+          <Account session={session}/>
+          <History key={session?.user.id} session={session} refresh={savedCount}/>
         </aside>
       </div>
     </main>
