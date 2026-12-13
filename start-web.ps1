@@ -17,7 +17,18 @@ try {
         $options += @("--ssl-certfile", $Certificate, "--ssl-keyfile", $Key)
     }
     if (!(Test-Path frontend/dist/index.html)) { throw "Run npm.cmd --prefix frontend ci and npm.cmd --prefix frontend run build first." }
-    Write-Host "Open ${scheme}://${Address}:$Port"
+    $url = "${scheme}://${Address}:$Port"
+    $existingTitle = $null
+    try {
+        $existingTitle = (Invoke-RestMethod "$url/openapi.json" -TimeoutSec 2).info.title
+    } catch {
+        # A fresh launch normally has no listener yet.
+    }
+    if ($existingTitle -ceq "CruxVision") {
+        Write-Host "CruxVision is already running. Open $url"
+        return
+    }
+    Write-Host "Open $url"
     & .\.venv\Scripts\python.exe -m uvicorn webapp.main:app @options
     if ($LASTEXITCODE) { throw "CruxVision exited with code $LASTEXITCODE" }
 } finally {
